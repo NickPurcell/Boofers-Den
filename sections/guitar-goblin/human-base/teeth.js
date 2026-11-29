@@ -1,0 +1,94 @@
+// Human base: the teeth and the dark of the mouth, our own. Two arches of rounded teeth (incisors broad at the front,
+// narrowing to the canines, then the premolars and molars running back), a gum line over each, and a dark cavity behind
+// them, so a mouth that opens shows teeth and shadow rather than the inside of the head. Placed on every update from the
+// mouth's corners and the front of the lips after the morphs, in the head's own frame; the lower arch drops and tips with
+// the jaw as far as the expression's units carry the chin (face.js). Behind closed lips none of it shows.
+import * as THREE from 'three';
+import { faceUnits } from './face.js';
+
+// a box with rounded edges and corners: a fine box whose every point is pulled in to an inner box and pushed back out by r
+function roundedBox(w, h, d, r) {
+  const g = new THREE.BoxGeometry(1, 1, 1, 5, 5, 5), P = g.attributes.position, hw = w / 2 - r, hh = h / 2 - r, hd = d / 2 - r, v = new THREE.Vector3();
+  for (let i = 0; i < P.count; i++) {
+    v.fromBufferAttribute(P, i).multiply(new THREE.Vector3(w, h, d));
+    const c = new THREE.Vector3(Math.max(-hw, Math.min(hw, v.x)), Math.max(-hh, Math.min(hh, v.y)), Math.max(-hd, Math.min(hd, v.z)));
+    const o = v.clone().sub(c); if (o.lengthSq() > 1e-12) o.setLength(r); P.setXYZ(i, c.x + o.x, c.y + o.y, c.z + o.z);
+  }
+  g.computeVertexNormals(); return g;
+}
+// geometries into one
+function merge(list) {
+  let n = 0, m = 0; for (const g of list) { n += g.attributes.position.count; m += g.index.count; }
+  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), idx = new Uint32Array(m); let o = 0, q = 0;
+  for (const g of list) { pos.set(g.attributes.position.array, o * 3); nor.set(g.attributes.normal.array, o * 3); for (let k = 0; k < g.index.count; k++) idx[q++] = g.index.array[k] + o; o += g.attributes.position.count; }
+  const out = new THREE.BufferGeometry(); out.setAttribute('position', new THREE.BufferAttribute(pos, 3)); out.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); out.setIndex(new THREE.BufferAttribute(idx, 1)); return out;
+}
+// One arch in its own unit frame: x across, y up (the biting edge at y = 0, the gum at +1 for the upper, -1 for the
+// lower), z forward (the front teeth at z = 0, the arch curving back to z = -1.3); widths in the arch's half-width.
+// Per side from the middle: central incisor, lateral, canine, two premolars, two molars.
+const TEETH = [[0.24, 1, 0.07], [0.19, 0.9, 0.07], [0.2, 0.95, 0.09], [0.18, 0.78, 0.12], [0.18, 0.74, 0.12], [0.24, 0.7, 0.15], [0.24, 0.66, 0.15]];
+function arch(upper) {
+  const parts = [], dir = upper ? 1 : -1;
+  for (const s of [1, -1]) {
+    let t = 0;
+    for (const [wd, ht, dp] of TEETH) {
+      const a = (t + wd / 2) * 1.32;   // the angle round the arch for this tooth's middle (an ellipse, wider at the back)
+      const x = s * Math.sin(Math.min(a, Math.PI / 2)) * 1.0 + s * Math.max(0, a - Math.PI / 2) * 0.05, z = -(1 - Math.cos(Math.min(a, Math.PI / 2))) * 1.3 - Math.max(0, a - Math.PI / 2) * 1.0;
+      const h = ht * (upper ? 0.62 : 0.52), g = roundedBox(wd * 0.94, h, dp * 2.2, Math.min(wd, dp) * 0.38);
+      g.translate(0, (dir * h) / 2, 0); g.rotateY(s * Math.min(a, Math.PI / 2)); g.translate(x, 0, z); parts.push(g);
+      t += wd;
+    }
+  }
+  // the gum: a band along the arch over the roots
+  const gum = [];
+  for (let k = 0; k <= 24; k++) { const a = (k / 24 - 0.5) * Math.PI * 0.98; gum.push(new THREE.Vector3(Math.sin(a) * 0.98, dir * 0.6, -(1 - Math.cos(a)) * 1.3)); }
+  const tube = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(gum), 48, 0.09, 8, false);
+  return { teeth: merge(parts), gum: tube };
+}
+
+export function makeTeeth() {
+  const group = new THREE.Group(); group.name = 'teeth';
+  const enamel = new THREE.MeshPhysicalMaterial({ color: 0xe9e3d3, roughness: 0.32, clearcoat: 0.5, clearcoatRoughness: 0.2 });
+  const gumMat = new THREE.MeshStandardMaterial({ color: 0x8a3a3c, roughness: 0.55 });
+  const dark = new THREE.MeshBasicMaterial({ color: 0x140506 });
+  const up = arch(true), lo = arch(false);
+  const upper = new THREE.Group(), lower = new THREE.Group();
+  upper.add(new THREE.Mesh(up.teeth, enamel), new THREE.Mesh(up.gum, gumMat)); lower.add(new THREE.Mesh(lo.teeth, enamel), new THREE.Mesh(lo.gum, gumMat));
+  // the dark of the mouth: an ellipsoid filling the cavity behind the front teeth
+  const cave = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), dark);
+  group.add(upper, lower, cave);
+  for (const o of [upper, lower, cave]) o.traverse((m) => { if (m.isMesh) { m.castShadow = false; m.receiveShadow = true; } });
+  let mid = null;
+  const M = new THREE.Matrix4(), X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), O = new THREE.Vector3();
+  return {
+    group, upper, lower, cave,
+    // after the figure's update: fig.landmark, fig.headFrame, fig.p0 (metres) and the expression's units
+    place(fig) {
+      const B = fig.B, L = B.marks.L, p = fig.p0;
+      if (mid === null) {   // the front of the lips on the middle line, found once in the unmorphed mesh
+        let best = -1, bz = -Infinity; for (let i = 0; i < B.N; i++) if (B.inBody[i] && B.lip[i] > 0.25 && Math.abs(B.rest[i * 3]) < 0.03 && B.rest[i * 3 + 2] > bz) { bz = B.rest[i * 3 + 2]; best = i; }
+        mid = best;
+      }
+      const F = fig.headFrame(), at = (i) => new THREE.Vector3(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]);
+      X.fromArray(F.x); Y.fromArray(F.y); Z.fromArray(F.z);
+      const ml = at(L.mouthL), mr = at(L.mouthR), front = at(mid), k = F.scale / 0.0626;   // sized to the head by the eyes' spacing
+      // the corners as the face had them before the expression (the arch is sized to the mouth, not to a grin's stretch)
+      const units = faceUnits(fig.state), rest = (i) => { const v = at(i); for (const [u, w] of units) { const t = B.targets.get('xp-' + u); if (!t) continue; const j = t.idx.indexOf(i); if (j >= 0) v.addScaledVector(new THREE.Vector3(t.d[j * 3], t.d[j * 3 + 1], t.d[j * 3 + 2]), -w * 0.1); } return v; };
+      const ml0 = rest(L.mouthL), mr0 = rest(L.mouthR), f0 = rest(mid), c0 = rest(L.chin), c1 = at(L.chin);
+      O.copy(ml0).add(mr0).multiplyScalar(0.5);
+      const a = Math.max(0.012 * k, ml0.distanceTo(mr0) * 0.44);   // the arch's half-width
+      const fz = f0.clone().sub(O).dot(Z) - 0.0075 * k;   // the front teeth this far ahead of the corners (behind the lip)
+      const origin = O.clone().addScaledVector(Z, fz).addScaledVector(Y, -0.0012 * k);
+      const basis = (s) => M.makeBasis(X.clone().multiplyScalar(a), Y.clone().multiplyScalar(s * a), Z.clone().multiplyScalar(a));
+      basis(1).setPosition(origin); upper.matrix.copy(M); upper.matrixAutoUpdate = false; upper.matrixWorldNeedsUpdate = true;
+      // the jaw: as far down and back as the expression has moved the chin, the lower teeth tipping open with it
+      const drop = c1.clone().sub(c0), dy = drop.dot(Y), dz = drop.dot(Z), tip = Math.atan2(Math.max(0, -dy) * 0.9, 0.08 * k);
+      const lo0 = origin.clone().addScaledVector(Y, -0.0008 * k + dy * 0.8).addScaledVector(Z, dz * 0.6);
+      M.makeBasis(X.clone().multiplyScalar(a), Y.clone().applyAxisAngle(X, tip).multiplyScalar(a), Z.clone().applyAxisAngle(X, tip).multiplyScalar(a)).setPosition(lo0);
+      lower.matrix.copy(M); lower.matrixAutoUpdate = false; lower.matrixWorldNeedsUpdate = true;
+      // the cave: behind the front teeth, as wide as the arch, as tall as the mouth can open
+      const cc = origin.clone().addScaledVector(Z, -a * 0.95).addScaledVector(Y, dy * 0.45);
+      cave.position.copy(cc); cave.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, Y, Z)); cave.scale.set(a * 1.05, Math.max(0.006 * k, a * 0.42 - dy * 0.5), a * 1.0);
+    },
+  };
+}

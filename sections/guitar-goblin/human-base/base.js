@@ -11,6 +11,7 @@
 //   fig.addEventListener('shaped', () => ...); // after every update(): re-place anything attached
 //   fig.landmark('jawL')                       // { p, n, up, s } in metres, after the morphs
 //   fig.region('scalp'), fig.surface           // vertex numbers on the live mesh; the live mesh itself
+//   fig.set({ face: 'grin', gaze: { L: [0.3, -0.1], R: [0.3, -0.1] } })   // an expression and where each eye looks (face.js)
 //
 // Frame: metres, y up, the figure faces +z, its left is +x, feet on y = 0, centred on x = 0. The base pose has the
 // arms out at about 45 degrees.
@@ -18,6 +19,8 @@ import * as THREE from 'three';
 import { skinMaterial } from './skin.js';
 import { decode, deriveAll, unpack, fingerprint, quadNormals } from './derive.js';
 import { makeEyes } from './eyes.js';
+import { faceUnits, gazeOf } from './face.js';
+import { makeTeeth } from './teeth.js';
 
 const DATA = new URL('./data/', import.meta.url);
 const ARM_DEG = 9, ELBOW_DEG = 10, CURL = 1.15;   // the arms-down pose: the upper arm this far out from the side, the elbow bent this much, the fingers curled this far (radians at the tips)
@@ -51,7 +54,7 @@ export const SLIDERS = {
   ],
 };
 const ALL = [...SLIDERS.body, ...SLIDERS.face, ...SLIDERS.head];
-const FACE_KEYS = new Set([...SLIDERS.face, ...SLIDERS.head].map((x) => x[0]));
+const FACE_KEYS = new Set([...SLIDERS.face, ...SLIDERS.head].map((x) => x[0]).concat(['face', 'faceK', 'gaze']));
 export const DEFAULTS = Object.fromEntries(ALL.map((s) => [s[0], s[4]]));
 
 // muscle and weight each run min .. average .. max; a value between two gives each its share
@@ -65,6 +68,7 @@ function weights(s, extra) {
   }
   for (const [k, , , , , lo, hi] of ALL) if (hi) { const v = s[k] ?? 0; add(v < 0 ? lo : hi, Math.abs(v)); }
   for (const [k] of extra) add(k, s[k] ?? 0);
+  for (const [u, w] of faceUnits(s)) add('xp-' + u, w);   // the expression's units (face.js)
   return W;
 }
 
@@ -163,6 +167,7 @@ class Figure extends THREE.Group {
     this.skin = skinMaterial(B, o.skin);
     this.body = new THREE.Mesh(geo, this.skin); this.body.castShadow = this.body.receiveShadow = true; this.body.frustumCulled = false;
     this.eyes = makeEyes(o.eyes); this.add(this.body, this.eyes.l, this.eyes.r);
+    this.teeth = makeTeeth(); this.add(this.teeth.group);   // behind the lips; they show when the mouth opens (teeth.js)
     this.work = new Float32Array(B.N * 3); this.p0 = new Float32Array(B.N * 3); this.n0 = new Float32Array(B.N * 3);
     this.cav0 = new Float32Array(B.N * 2); this.tmp = new Float32Array(B.N);
     this.update();
@@ -215,7 +220,8 @@ class Figure extends THREE.Group {
     if (this.sub) { const nb = quadNormals(p0, B.quads, N, this.n0), na = g.attributes.normal.array; subdivide(B.T, nb, 3, na); for (let i = 0; i < na.length; i += 3) { const l = Math.sqrt(na[i] * na[i] + na[i + 1] * na[i + 1] + na[i + 2] * na[i + 2]) || 1; na[i] /= l; na[i + 1] /= l; na[i + 2] /= l; } g.attributes.normal.needsUpdate = true; }
     else g.computeVertexNormals();
     g.computeBoundingSphere(); lap('normals');
-    this.eyes.place(B.info.eyes, p0);
+    this.eyes.place(B.info.eyes, p0); if (this.state.gaze) this.eyes.aim(gazeOf(this.state));   // (no gaze: the eyes' own turn is left as it is)
+    this.teeth.place(this);
     this.ms = Math.round(performance.now() - t0);
     this.dispatchEvent({ type: 'shaped' }); lap('listeners');
     return this;
@@ -338,7 +344,7 @@ class Figure extends THREE.Group {
     }
   }
   // the head's vertices (anything a face or head target moves), found once
-  _headSet() { if (!this.__head) { const h = new Set(); for (const [, , , , , lo, hi] of [...SLIDERS.face, ...SLIDERS.head]) for (const n of [lo, hi]) { const t = n && this.B.targets.get(n); if (t) for (const i of t.idx) h.add(i); } for (const t of this.extra.values()) for (const i of t.idx) h.add(i); for (const i of this.B.regions.head) h.add(i); this.__head = h; } return this.__head; }
+  _headSet() { if (!this.__head) { const h = new Set(); for (const [, , , , , lo, hi] of [...SLIDERS.face, ...SLIDERS.head]) for (const n of [lo, hi]) { const t = n && this.B.targets.get(n); if (t) for (const i of t.idx) h.add(i); } for (const t of this.extra.values()) for (const i of t.idx) h.add(i); for (const [n, t] of this.B.targets) if (n.startsWith('xp-')) for (const i of t.idx) h.add(i); for (const i of this.B.regions.head) h.add(i); this.__head = h; } return this.__head; }
   // how hollow or proud the surface is round each vertex, fine and broad: creases and hollows shade, ridges catch light
   cavity() {
     const B = this.B, T = B.T, p = this.p0, n = quadNormals(p, B.quads, B.N, this.n0), c = this.cav0, N = B.N, tmp = this.tmp;

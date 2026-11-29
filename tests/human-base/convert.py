@@ -205,6 +205,28 @@ if os.path.exists(wfile):
     print('finger vertices', sum(1 for v in fingW if v > 0), 'thumb', sum(1 for v in thumbW if v > 0))
     print('arm weights: vertices on the arms', sum(1 for v in armW if v > 0), 'on the forearms', sum(1 for v in foreW if v > 0))
 
+# ---------------- the face's expression units (makehuman/data/targets/expression/units/<ethnic>/) ----------------
+# One target per muscle action (a brow down, a lid closing, the mouth's corners pulled up and out, the mouth opened...),
+# each the three ethnic versions averaged in equal parts as above; left and right kept apart, so a face can be
+# uneven. Named 'xp-' + MakeHuman's own unit name. Packed last, so every earlier target keeps its place in the file.
+EXPR = ['eye-left-closure', 'eye-left-opened-up', 'eye-left-slit', 'eye-right-closure', 'eye-right-opened-up', 'eye-right-slit',
+        'eyebrows-left-down', 'eyebrows-left-extern-up', 'eyebrows-left-inner-up', 'eyebrows-left-up',
+        'eyebrows-right-down', 'eyebrows-right-extern-up', 'eyebrows-right-inner-up', 'eyebrows-right-up',
+        'mouth-compression', 'mouth-corner-puller', 'mouth-depression-retraction', 'mouth-depression', 'mouth-elevation',
+        'mouth-eversion', 'mouth-open', 'mouth-parling', 'mouth-part-later', 'mouth-protusion', 'mouth-pursing',
+        'mouth-retraction', 'mouth-upward-retraction', 'neck-platysma', 'nose-compression', 'nose-depression',
+        'nose-left-dilatation', 'nose-left-elevation', 'nose-right-dilatation', 'nose-right-elevation']
+if os.path.isdir(os.path.join(DATA, 'expr')):
+    def read_unit(eth, name):
+        d = {}
+        with open(os.path.join(DATA, 'expr', eth, name + '.target'), encoding='utf-8', errors='replace') as f:
+            for line in f:
+                if not line.strip() or line.startswith('#'): continue
+                p = line.split(); i = int(p[0])
+                if i in remap: d[remap[i]] = (float(p[1]), float(p[2]), float(p[3]))
+        return d
+    for u in EXPR: T['xp-' + u] = combine([(1 / 3, read_unit(r, u)) for r in ('african', 'asian', 'caucasian')])
+
 # ---------------- pack: per target, int16 deltas (one scale each) then uint16 vertex numbers ----------------
 blob = bytearray(); meta = {}
 for name, d in T.items():
