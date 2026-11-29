@@ -6,6 +6,7 @@
 //   fig.set({ face: 'grin' }).update();                          // a named expression (EXPRESSIONS), at full strength
 //   fig.set({ face: 'glare', faceK: 0.6 }).update();             // or part of it (up to 1.5: further than made)
 //   fig.set({ face: { 'mouth-corner-puller': 0.8, 'eye-left-slit': 0.4 } }).update();   // or units directly
+//   fig.set({ face: 'maniac', eyesWide: 1 }).update();          // the eyes kept wide open, the cheeks bunched below (base.js)
 //   fig.set({ gaze: { L: [yaw, pitch], R: [yaw, pitch] } }).update();   // each eye's aim, radians: yaw + to the
 //                                                                      // figure's left, pitch + up; the lids follow
 // Left and right are the figure's own (its left is +x).

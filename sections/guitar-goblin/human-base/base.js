@@ -54,7 +54,7 @@ export const SLIDERS = {
   ],
 };
 const ALL = [...SLIDERS.body, ...SLIDERS.face, ...SLIDERS.head];
-const FACE_KEYS = new Set([...SLIDERS.face, ...SLIDERS.head].map((x) => x[0]).concat(['face', 'faceK', 'gaze']));
+const FACE_KEYS = new Set([...SLIDERS.face, ...SLIDERS.head].map((x) => x[0]).concat(['face', 'faceK', 'gaze', 'eyesWide']));
 export const DEFAULTS = Object.fromEntries(ALL.map((s) => [s[0], s[4]]));
 
 // muscle and weight each run min .. average .. max; a value between two gives each its share
@@ -193,7 +193,7 @@ class Figure extends THREE.Group {
       const { d, idx } = tg;
       for (let k = 0; k < idx.length; k++) { const i = idx[k] * 3, j = k * 3; w[i] += wt * d[j]; w[i + 1] += wt * d[j + 1]; w[i + 2] += wt * d[j + 2]; }
     }
-    this.lidsClear(w);
+    this.eyesWide(w); this.lidsClear(w);
     lap('morphs');
     // the cloth under the undersuit and the arms' pose depend only on the body: when only a face or head slider has
     // moved, the covered and posed vertices are where they were, so their last result is reused
@@ -228,6 +228,39 @@ class Figure extends THREE.Group {
     this.ms = Math.round(performance.now() - t0);
     this.dispatchEvent({ type: 'shaped' }); lap('listeners');
     return this;
+  }
+  // Eyes held wide whatever the rest of the face does (state.eyesWide 0..1): a grin bunches the cheeks up into the lower
+  // lids and narrows the eyes; this takes the mouth's and the nose's units back off the lower lids and the skin just
+  // under them, so the cheeks stay bunched below while the eyes stay open.
+  eyesWide(w) {
+    const B = this.B, k = Math.min(1, Math.max(0, Number(this.state.eyesWide) || 0)); if (!k) return;
+    const units = faceUnits(this.state), eyes = ['l', 'r'].map((e) => {
+      const list = B.info.eyes[e], c = [0, 0, 0]; for (const i of list) for (let q = 0; q < 3; q++) c[q] += B.rest[i * 3 + q] / list.length;
+      let r = 0; for (const i of list) r += Math.hypot(B.rest[i * 3] - c[0], B.rest[i * 3 + 1] - c[1], B.rest[i * 3 + 2] - c[2]) / list.length;
+      return { c, r };
+    });
+    for (const [u, wt] of units) {
+      if (!/^(mouth|nose)-/.test(u)) continue;
+      const t = B.targets.get('xp-' + u); if (!t) continue;
+      const { d, idx } = t;
+      for (let j = 0; j < idx.length; j++) {
+        const i = idx[j], x = B.rest[i * 3], y = B.rest[i * 3 + 1], z = B.rest[i * 3 + 2]; let f = 0;
+        for (const { c, r } of eyes) { const dd = Math.hypot(x - c[0], y - c[1], z - c[2]) / r, below = y < c[1] + 0.3 * r ? 1 : 0; f = Math.max(f, below * Math.min(1, Math.max(0, (1.9 - dd) / 0.8))); }
+        if (f > 0) { const a = k * f * wt; w[i * 3] -= a * d[j * 3]; w[i * 3 + 1] -= a * d[j * 3 + 1]; w[i * 3 + 2] -= a * d[j * 3 + 2]; }
+      }
+    }
+    // and the lids drawn apart: the upper along its own opening unit, the lower pulled down a little round the eye
+    for (const [e, side] of [[0, 'left'], [1, 'right']]) {
+      const t = B.targets.get(`xp-eye-${side}-opened-up`); if (t) { const { d, idx } = t, a = 0.5 * k; for (let j = 0; j < idx.length; j++) { const i = idx[j] * 3; w[i] += a * d[j * 3]; w[i + 1] += a * d[j * 3 + 1]; w[i + 2] += a * d[j * 3 + 2]; } }
+      const { c, r } = eyes[e];
+      for (let i = 0; i < B.N; i++) {
+        if (!B.inBody[i]) continue;
+        const x = B.rest[i * 3] - c[0], y = B.rest[i * 3 + 1] - c[1], z = B.rest[i * 3 + 2] - c[2]; if (y > 0 || z < 0.2 * r) continue;
+        const q = Math.hypot(x / 1.25, y) / r; if (q > 1.7) continue;
+        const f = q < 0.55 ? q / 0.55 : Math.max(0, (1.7 - q) / 1.15);   // nothing inside the opening; most at the lid's edge
+        w[i * 3 + 1] -= k * 0.14 * r * f * f;
+      }
+    }
   }
   // Eyes looking down stay open: with a gaze set below level, each upper lid's edge is kept at or above the top of that
   // eye's iris, however far the expression and the build's own droop would bring it down (the lid is lifted back along
