@@ -69,7 +69,7 @@ export function makeTeeth() {
   const cave = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), dark);
   group.add(upper, lower, cave);
   for (const o of [upper, lower, cave]) o.traverse((m) => { if (m.isMesh) { m.castShadow = false; m.receiveShadow = true; } });
-  let mid = null;
+  let mid = null, seam = null;
   const M = new THREE.Matrix4(), X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), O = new THREE.Vector3();
   return {
     group, upper, lower, cave,
@@ -79,6 +79,17 @@ export function makeTeeth() {
       if (mid === null) {   // the front of the lips on the middle line, found once in the unmorphed mesh
         let best = -1, bz = -Infinity; for (let i = 0; i < B.N; i++) if (B.inBody[i] && B.lip[i] > 0.25 && Math.abs(B.rest[i * 3]) < 0.03 && B.rest[i * 3 + 2] > bz) { bz = B.rest[i * 3 + 2]; best = i; }
         mid = best;
+        // the lips' seam on the middle line: the lowest point of the upper lip and the highest of the lower, at the front.
+        // Which lip a point is on, the data says: opening the mouth (its own unit) carries the lower lip down, not the upper
+        const fz = B.rest[best * 3 + 2], open = B.targets.get('xp-mouth-open'), drop = new Map();
+        if (open) for (let j = 0; j < open.idx.length; j++) drop.set(open.idx[j], open.d[j * 3 + 1]);
+        let up = -1, uy = Infinity, dn = -1, dy = -Infinity;
+        for (let i = 0; i < B.N; i++) {
+          if (!B.inBody[i] || B.lip[i] < 0.2 || Math.abs(B.rest[i * 3]) > 0.03 || B.rest[i * 3 + 2] < fz - 0.09) continue;
+          const y = B.rest[i * 3 + 1], dd = drop.get(i) || 0;
+          if (dd > -0.05 && y < uy) { uy = y; up = i; } else if (dd < -0.2 && y > dy) { dy = y; dn = i; }
+        }
+        seam = up >= 0 && dn >= 0 ? [up, dn] : null;
       }
       const F = fig.headFrame(), at = (i) => new THREE.Vector3(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]);
       // the head's own axes: across from the eyes, and the figure's up and forward made square to it (the head frame's own
@@ -88,6 +99,9 @@ export function makeTeeth() {
       // the corners as the face had them before the expression (the arch is sized to the mouth, not to a grin's stretch)
       const units = faceUnits(fig.state), rest = (i) => { const v = at(i); for (const [u, w] of units) { const t = B.targets.get('xp-' + u); if (!t) continue; const j = t.idx.indexOf(i); if (j >= 0) v.addScaledVector(new THREE.Vector3(t.d[j * 3], t.d[j * 3 + 1], t.d[j * 3 + 2]), -w * 0.1); } return v; };
       const ml0 = rest(L.mouthL), mr0 = rest(L.mouthR), f0 = rest(mid), c0 = rest(L.chin), c1 = at(L.chin);
+      // shown only once the lips part: at rest the base's lips stand a hair apart, and teeth there would read as a pale
+      // line in the seam of a closed mouth
+      if (seam) { const g0 = rest(seam[0]).y - rest(seam[1]).y, g = at(seam[0]).y - at(seam[1]).y; group.visible = g - g0 > 0.0012 * (F.scale / 0.0626); }
       O.copy(ml0).add(mr0).multiplyScalar(0.5);
       // the arch's half-width: sized to the mouth at rest, and spread a little as a grin stretches the mouth wide (so a
       // grin's teeth run on toward the corners rather than sit small in the middle)
