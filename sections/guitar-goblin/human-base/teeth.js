@@ -89,7 +89,9 @@ export function makeTeeth() {
       const units = faceUnits(fig.state), rest = (i) => { const v = at(i); for (const [u, w] of units) { const t = B.targets.get('xp-' + u); if (!t) continue; const j = t.idx.indexOf(i); if (j >= 0) v.addScaledVector(new THREE.Vector3(t.d[j * 3], t.d[j * 3 + 1], t.d[j * 3 + 2]), -w * 0.1); } return v; };
       const ml0 = rest(L.mouthL), mr0 = rest(L.mouthR), f0 = rest(mid), c0 = rest(L.chin), c1 = at(L.chin);
       O.copy(ml0).add(mr0).multiplyScalar(0.5);
-      const a = Math.max(0.012 * k, ml0.distanceTo(mr0) * 0.42);   // the arch's half-width
+      // the arch's half-width: sized to the mouth at rest, and spread a little as a grin stretches the mouth wide (so a
+      // grin's teeth run on toward the corners rather than sit small in the middle)
+      const a = Math.max(0.012 * k, ml0.distanceTo(mr0) * 0.42 + Math.max(0, ml.distanceTo(mr) - ml0.distanceTo(mr0)) * 0.3);
       const fz = f0.clone().sub(O).dot(Z) - 0.0105 * k;   // the front teeth this far ahead of the corners (behind the lip)
       const origin = O.clone().addScaledVector(Z, fz).addScaledVector(Y, -0.0012 * k);
       const basis = (s) => M.makeBasis(X.clone().multiplyScalar(a), Y.clone().multiplyScalar(s * a), Z.clone().multiplyScalar(a));

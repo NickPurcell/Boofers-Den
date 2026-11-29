@@ -10,7 +10,7 @@ const HB = join(__dirname, "..", "sections", "guitar-goblin", "human-base");
 test("every named expression uses only units the data carries", async () => {
   const F = await import(join(HB, "face.js")), info = JSON.parse(readFileSync(join(HB, "data", "mesh.json"), "utf8"));
   for (const u of F.UNITS) assert.ok(info.targets["xp-" + u], `the data has xp-${u}`);
-  for (const n of ["grin", "glare", "sly", "stern"]) {
+  for (const n of ["grin", "maniac", "glare", "sly", "stern"]) {
     assert.ok(F.EXPRESSIONS[n], n);
     for (const [u, w] of Object.entries(F.EXPRESSIONS[n])) { assert.ok(F.UNITS.includes(u), `${n}: ${u}`); assert.ok(w > 0 && w <= 1.5, `${n}: ${u} ${w}`); }
   }

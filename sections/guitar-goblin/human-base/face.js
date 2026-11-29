@@ -4,7 +4,7 @@
 // into its shape on every update, on top of the body and face sliders, so it works on any build and species.
 //
 //   fig.set({ face: 'grin' }).update();                          // a named expression (EXPRESSIONS), at full strength
-//   fig.set({ face: 'glare', faceK: 0.6 }).update();             // or part of it
+//   fig.set({ face: 'glare', faceK: 0.6 }).update();             // or part of it (up to 1.5: further than made)
 //   fig.set({ face: { 'mouth-corner-puller': 0.8, 'eye-left-slit': 0.4 } }).update();   // or units directly
 //   fig.set({ gaze: { L: [yaw, pitch], R: [yaw, pitch] } }).update();   // each eye's aim, radians: yaw + to the
 //                                                                      // figure's left, pitch + up; the lids follow
@@ -25,6 +25,8 @@ export const EXPRESSIONS = {
   // a huge toothy grin: the corners pulled up and out hard, the lips drawn back off the teeth, the cheeks bunched up
   // under eyes held wide
   grin: { 'mouth-corner-puller': 1.5, 'mouth-upward-retraction': 0.85, 'mouth-depression-retraction': 0.6, 'mouth-elevation': 0.2, ...both('eye-*-opened-up', 0.6), ...both('eyebrows-*-up', 0.3), ...both('nose-*-elevation', 0.45) },
+  // the grin pushed as far as it goes: the mouth near ear to ear, the cheeks bunched up under eyes held wide open
+  maniac: { 'mouth-corner-puller': 1.5, 'mouth-upward-retraction': 1.2, 'mouth-depression-retraction': 1, 'mouth-elevation': 0.45, 'mouth-retraction': 0.5, ...both('eye-*-opened-up', 1.1), ...both('eyebrows-*-up', 0.55), ...both('nose-*-elevation', 0.8), ...both('nose-*-dilatation', 0.5) },
   // a glare: brows driven down and in, lids narrowed, a faint one-sided smirk (head down and eyes up are the pose's)
   glare: { ...both('eyebrows-*-down', 1), 'nose-compression': 0.4, ...both('eye-*-slit', 0.45), 'mouth-compression': 0.35, 'mouth-corner-puller': 0.25 },
   // sly: half-lidded, a closed-mouth smile a little higher on one side
@@ -40,7 +42,7 @@ const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 export function faceUnits(state) {
   // (a unit pulls one way; past 1 it is pushed further than MakeHuman made it, up to half again)
   const out = new Map(), add = (u, w) => { if (KNOWN.has(u) && Number.isFinite(w) && w > 0) out.set(u, clamp((out.get(u) || 0) + w, 0, 1.5)); };
-  const f = state.face, k = Number.isFinite(state.faceK) ? clamp(state.faceK, 0, 1) : 1;
+  const f = state.face, k = Number.isFinite(state.faceK) ? clamp(state.faceK, 0, 1.5) : 1;   // (past 1: further than made, to half again)
   const units = typeof f === 'string' ? (Object.prototype.hasOwnProperty.call(EXPRESSIONS, f) ? EXPRESSIONS[f] : null) : f && typeof f === 'object' ? f : null;
   if (units) for (const u of Object.keys(units)) if (Object.prototype.hasOwnProperty.call(units, u)) add(u, Number(units[u]) * k);
   const g = gazeOf(state);

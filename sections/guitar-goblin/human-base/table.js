@@ -17,6 +17,7 @@
 import * as THREE from 'three';
 import { quadNormals, coarser } from './derive.js';
 import { EYE_COLOURS } from './eyes.js';
+import { markDepth, MARK_HIDE } from './skin.js';
 
 const clamp01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
 const smooth = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -36,7 +37,7 @@ function skinPainter(mat) {
   const E = u.uEyeC.value, D = u.uD.value, FZ = u.uFaceZ.value, paintK = u.uPaint.value, sock = u.uSocket.value, bone = u.uBone.value;
   const BX = u.uBrowX.value, BY = u.uBrowY.value, BT = u.uBrowT.value, bAmt = u.uBrowAmt.value, cavK = u.uCav.value;
   const J = u.uJoints.value, sTop = u.uSuitTop.value, sArms = u.uSuitArms.value, sLegs = u.uSuitLegs.value, sOn = u.uSuitOn.value;
-  const MB = u.uMarkBox.value, MZ = u.uMarkZ.value;
+  const MB = u.uMarkBox.value, MZ = u.uMarkZ.value, MD = markDepth(fig.B, [MB.x, MB.y, MB.z, MB.w]);   // (skin.js: marks only on the front surface)
   // the painted marks, read once and averaged over a few millimetres round each vertex (a liner line is thinner than
   // the space between two vertices: a point sample would miss it)
   const mk = mat.userData.marks; let img = null, W = 0, H = 0;
@@ -73,7 +74,7 @@ function skinPainter(mat) {
       } }
     // painted marks, from the front, faded where the surface turns away
     if (img) { const mu = (rx - MB.x) / MB.z, mv = (ry - MB.y) / MB.w;
-      if (mu > 0 && mu < 1 && mv > 0 && mv < 1 && rz > MZ) { const m = markAt(mu, mv), ma = m[3] * smooth(-0.05, 0.3, nz); if (ma > 0) { r = mix(r, m[0], ma); g = mix(g, m[1], ma); b = mix(b, m[2], ma); keep = Math.max(keep, ma); } } }
+      if (mu > 0 && mu < 1 && mv > 0 && mv < 1 && rz > MZ) { const m = markAt(mu, mv), dz = MD.at(mu, mv), ma = m[3] * smooth(-0.05, 0.3, nz) * smooth(dz - MARK_HIDE[0], dz - MARK_HIDE[1], rz); if (ma > 0) { r = mix(r, m[0], ma); g = mix(g, m[1], ma); b = mix(b, m[2], ma); keep = Math.max(keep, ma); } } }
     // a bone crest, lit along its top
     if (bone) { const f = (1 + bone * 0.32 * smooth(0.25, 0.95, mx)) * (1 - bone * 0.3 * my); r *= f; g *= f; b *= f; }
     // the brows: the shader's band, with its hairs averaged

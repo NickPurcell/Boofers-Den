@@ -193,6 +193,7 @@ class Figure extends THREE.Group {
       const { d, idx } = tg;
       for (let k = 0; k < idx.length; k++) { const i = idx[k] * 3, j = k * 3; w[i] += wt * d[j]; w[i + 1] += wt * d[j + 1]; w[i + 2] += wt * d[j + 2]; }
     }
+    this.lidsClear(w);
     lap('morphs');
     // the cloth under the undersuit and the arms' pose depend only on the body: when only a face or head slider has
     // moved, the covered and posed vertices are where they were, so their last result is reused
@@ -227,6 +228,26 @@ class Figure extends THREE.Group {
     this.ms = Math.round(performance.now() - t0);
     this.dispatchEvent({ type: 'shaped' }); lap('listeners');
     return this;
+  }
+  // Eyes looking down stay open: with a gaze set below level, each upper lid's edge is kept at or above the top of that
+  // eye's iris, however far the expression and the build's own droop would bring it down (the lid is lifted back along
+  // its own closing unit, data's xp-eye-*-closure). w: positions in decimetres, after the morphs.
+  lidsClear(w) {
+    const B = this.B, st = this.state; if (!st.gaze) return;
+    const g = gazeOf(st), lids = (B._lids ||= ['l', 'r'].map((k) => {
+      const t = B.targets.get(`xp-eye-${k === 'l' ? 'left' : 'right'}-closure`); if (!t) return null;
+      let apex = -1, dy = 0; for (let j = 0; j < t.idx.length; j++) if (t.d[j * 3 + 1] < dy) { dy = t.d[j * 3 + 1]; apex = j; }   // the lid's edge: what the unit lowers most
+      return apex < 0 ? null : { t, v: t.idx[apex], dy };
+    }));
+    for (const [k, s, L] of [['l', 'L', lids[0]], ['r', 'R', lids[1]]]) {
+      const pitch = g[s][1]; if (!L || pitch >= 0) continue;
+      const list = B.info.eyes[k], c = [0, 0, 0]; for (const i of list) for (let q = 0; q < 3; q++) c[q] += w[i * 3 + q] / list.length;
+      let r = 0; for (const i of list) r += Math.hypot(w[i * 3] - c[0], w[i * 3 + 1] - c[1], w[i * 3 + 2] - c[2]) / list.length;
+      const irisTop = c[1] + 0.97 * r * Math.sin(pitch + 0.52) + 0.03 * r, y = w[L.v * 3 + 1];   // (eyes.js: the iris reaches 0.165 of the way round from the front)
+      if (y >= irisTop) continue;
+      const back = Math.min(1.5, (irisTop - y) / -L.dy), { d, idx } = L.t;   // lift the lid back along its closing unit
+      for (let j = 0; j < idx.length; j++) { const i = idx[j] * 3; w[i] -= back * d[j * 3]; w[i + 1] -= back * d[j * 3 + 1]; w[i + 2] -= back * d[j * 3 + 2]; }
+    }
   }
   // Under the undersuit the body reads as cloth, not paint: the covered skin is smoothed so small modelled detail does
   // not show through, and stands a hair proud of the body. The
