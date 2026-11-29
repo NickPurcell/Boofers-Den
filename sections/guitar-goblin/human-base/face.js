@@ -24,7 +24,7 @@ const both = (u, k) => ({ [u.replace('*', 'left')]: k, [u.replace('*', 'right')]
 export const EXPRESSIONS = {
   // a huge toothy grin: the corners pulled up and out hard, the lips drawn back off the teeth, the cheeks bunched up
   // under eyes held wide
-  grin: { 'mouth-corner-puller': 1, 'mouth-upward-retraction': 0.7, 'mouth-part-later': 0.55, 'mouth-retraction': 0.35, ...both('eye-*-opened-up', 0.55), ...both('eyebrows-*-up', 0.35), ...both('nose-*-elevation', 0.3) },
+  grin: { 'mouth-corner-puller': 1.5, 'mouth-upward-retraction': 0.85, 'mouth-depression-retraction': 0.6, 'mouth-elevation': 0.2, ...both('eye-*-opened-up', 0.6), ...both('eyebrows-*-up', 0.3), ...both('nose-*-elevation', 0.45) },
   // a glare: brows driven down and in, lids narrowed, a faint one-sided smirk (head down and eyes up are the pose's)
   glare: { ...both('eyebrows-*-down', 1), 'nose-compression': 0.4, ...both('eye-*-slit', 0.45), 'mouth-compression': 0.35, 'mouth-corner-puller': 0.25 },
   // sly: half-lidded, a closed-mouth smile a little higher on one side
@@ -38,7 +38,8 @@ const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 // the gaze (looking down lowers the upper lid, looking up lifts it), each clamped to 0..1. Names not known are ignored
 // (own keys only: a face can come from a look someone else wrote).
 export function faceUnits(state) {
-  const out = new Map(), add = (u, w) => { if (KNOWN.has(u) && Number.isFinite(w) && w > 0) out.set(u, clamp((out.get(u) || 0) + w, 0, 1)); };   // (a unit pulls one way)
+  // (a unit pulls one way; past 1 it is pushed further than MakeHuman made it, up to half again)
+  const out = new Map(), add = (u, w) => { if (KNOWN.has(u) && Number.isFinite(w) && w > 0) out.set(u, clamp((out.get(u) || 0) + w, 0, 1.5)); };
   const f = state.face, k = Number.isFinite(state.faceK) ? clamp(state.faceK, 0, 1) : 1;
   const units = typeof f === 'string' ? (Object.prototype.hasOwnProperty.call(EXPRESSIONS, f) ? EXPRESSIONS[f] : null) : f && typeof f === 'object' ? f : null;
   if (units) for (const u of Object.keys(units)) if (Object.prototype.hasOwnProperty.call(units, u)) add(u, Number(units[u]) * k);

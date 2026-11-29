@@ -12,7 +12,7 @@ test("every named expression uses only units the data carries", async () => {
   for (const u of F.UNITS) assert.ok(info.targets["xp-" + u], `the data has xp-${u}`);
   for (const n of ["grin", "glare", "sly", "stern"]) {
     assert.ok(F.EXPRESSIONS[n], n);
-    for (const [u, w] of Object.entries(F.EXPRESSIONS[n])) { assert.ok(F.UNITS.includes(u), `${n}: ${u}`); assert.ok(w > 0 && w <= 1, `${n}: ${u} ${w}`); }
+    for (const [u, w] of Object.entries(F.EXPRESSIONS[n])) { assert.ok(F.UNITS.includes(u), `${n}: ${u}`); assert.ok(w > 0 && w <= 1.5, `${n}: ${u} ${w}`); }
   }
 });
 
@@ -22,9 +22,9 @@ test("a face from elsewhere: known units only, clamped, scaled by faceK, no prot
   for (const [u, w] of grin) assert.ok(Math.abs(half.get(u) - w * 0.5) < 1e-9, u);
   for (const f of ["__proto__", "constructor", "toString", "nope", 7, null, [], () => 1]) assert.equal(F.faceUnits({ face: f }).size, 0, String(f));
   const m = F.faceUnits({ face: JSON.parse('{"__proto__": {"x": 1}, "constructor": 1, "mouth-open": 5, "mouth-pursing": -3, "eye-left-slit": "0.5", "nose-compression": NaN}'.replace("NaN", "null")) });
-  assert.deepEqual([...m], [["mouth-open", 1], ["eye-left-slit", 0.5]]);
+  assert.deepEqual([...m], [["mouth-open", 1.5], ["eye-left-slit", 0.5]]);
   assert.equal({}.x, undefined);
-  assert.equal(F.faceUnits({ face: "grin", faceK: 9 }).get("mouth-corner-puller"), 1);
+  assert.equal(F.faceUnits({ face: "grin", faceK: 9 }).get("mouth-corner-puller"), 1.5);
 });
 
 test("each eye's aim is read strictly and clamped; looking down lowers that lid, looking up lifts it", async () => {
