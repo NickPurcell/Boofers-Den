@@ -220,7 +220,9 @@ class Figure extends THREE.Group {
     if (this.sub) { const nb = quadNormals(p0, B.quads, N, this.n0), na = g.attributes.normal.array; subdivide(B.T, nb, 3, na); for (let i = 0; i < na.length; i += 3) { const l = Math.sqrt(na[i] * na[i] + na[i + 1] * na[i + 1] + na[i + 2] * na[i + 2]) || 1; na[i] /= l; na[i + 1] /= l; na[i + 2] /= l; } g.attributes.normal.needsUpdate = true; }
     else g.computeVertexNormals();
     g.computeBoundingSphere(); lap('normals');
-    this.eyes.place(B.info.eyes, p0); if (this.state.gaze) this.eyes.aim(gazeOf(this.state));   // (no gaze: the eyes' own turn is left as it is)
+    this.eyes.place(B.info.eyes, p0); // each eye's aim; with no gaze the eyes' own turn is left as it is (once a gaze is taken away, they come back to
+    // straight ahead)
+    if (this.state.gaze) { this.eyes.aim(gazeOf(this.state)); this._gazed = true; } else if (this._gazed) { this.eyes.aim(gazeOf({})); this._gazed = false; }
     this.teeth.place(this);
     this.ms = Math.round(performance.now() - t0);
     this.dispatchEvent({ type: 'shaped' }); lap('listeners');

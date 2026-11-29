@@ -19,9 +19,9 @@ function roundedBox(w, h, d, r) {
 // geometries into one
 function merge(list) {
   let n = 0, m = 0; for (const g of list) { n += g.attributes.position.count; m += g.index.count; }
-  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), idx = new Uint32Array(m); let o = 0, q = 0;
-  for (const g of list) { pos.set(g.attributes.position.array, o * 3); nor.set(g.attributes.normal.array, o * 3); for (let k = 0; k < g.index.count; k++) idx[q++] = g.index.array[k] + o; o += g.attributes.position.count; }
-  const out = new THREE.BufferGeometry(); out.setAttribute('position', new THREE.BufferAttribute(pos, 3)); out.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); out.setIndex(new THREE.BufferAttribute(idx, 1)); return out;
+  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3).fill(1), idx = new Uint32Array(m); let o = 0, q = 0;
+  for (const g of list) { pos.set(g.attributes.position.array, o * 3); nor.set(g.attributes.normal.array, o * 3); if (g.attributes.color) col.set(g.attributes.color.array, o * 3); for (let k = 0; k < g.index.count; k++) idx[q++] = g.index.array[k] + o; o += g.attributes.position.count; }
+  const out = new THREE.BufferGeometry(); out.setAttribute('position', new THREE.BufferAttribute(pos, 3)); out.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); out.setAttribute('color', new THREE.BufferAttribute(col, 3)); out.setIndex(new THREE.BufferAttribute(idx, 1)); return out;
 }
 // One arch in its own unit frame: x across, y up (the biting edge at y = 0, the gum toward +y for the upper, -y for the
 // lower), z forward (the front teeth at z = 0, the arch curving back); sizes in the arch's half-width. Per side from the
@@ -43,6 +43,10 @@ function arch(upper) {
     for (const [wd, ht, dp] of TEETH) {
       const c = LINE(at + wd / 2), h = ht * (upper ? 1 : 0.86), w = wd * (upper ? 1 : 0.86);
       const g = roundedBox(w * 1.02, h, dp, Math.min(w, dp) * 0.42);   // (rounded fronts; a touch wide, so neighbours meet)
+      // the enamel's colour: no two teeth quite alike, a little more ivory toward the gum and toward the back
+      const P = g.attributes.position, col = new Float32Array(P.count * 3), tint = 0.93 + 0.07 * Math.abs(Math.sin(parts.length * 12.9898 + (upper ? 1.7 : 4.1)));
+      for (let i = 0; i < P.count; i++) { const up = Math.min(1, Math.max(0, (P.getY(i) / h) + 0.5)), b = tint * (1 - 0.1 * up) * (1 - 0.06 * Math.min(1, at)); col.set([b, b * 0.965, b * 0.88], i * 3); }
+      g.setAttribute('color', new THREE.BufferAttribute(col, 3));
       g.translate(0, (dir * h) / 2, 0); g.rotateY(s * c.ang); g.translate(s * c.x, 0, c.z); parts.push(g);
       at += wd;
     }
@@ -55,7 +59,7 @@ function arch(upper) {
 
 export function makeTeeth() {
   const group = new THREE.Group(); group.name = 'teeth';
-  const enamel = new THREE.MeshPhysicalMaterial({ color: 0xe9e3d3, roughness: 0.32, clearcoat: 0.5, clearcoatRoughness: 0.2 });
+  const enamel = new THREE.MeshPhysicalMaterial({ color: 0xe6dcc8, vertexColors: true, roughness: 0.32, clearcoat: 0.5, clearcoatRoughness: 0.2 });
   const gumMat = new THREE.MeshStandardMaterial({ color: 0x8a3a3c, roughness: 0.55 });
   const dark = new THREE.MeshBasicMaterial({ color: 0x140506 });
   const up = arch(true), lo = arch(false);

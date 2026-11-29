@@ -46,7 +46,7 @@ export function faceUnits(state) {
   const g = gazeOf(state);
   for (const [s, side] of [['L', 'left'], ['R', 'right']]) {
     const pitch = g[s][1];
-    if (pitch < 0) add(`eye-${side}-closure`, Math.min(0.5, -pitch * 0.9));
+    if (pitch < 0) add(`eye-${side}-closure`, Math.min(0.3, -pitch * 0.55));   // (the lid follows, the iris stays in sight)
     else if (pitch > 0) add(`eye-${side}-opened-up`, Math.min(0.6, pitch * 1.2));
   }
   return out;
