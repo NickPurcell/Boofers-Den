@@ -17,6 +17,7 @@
 import * as THREE from 'three';
 import { quadNormals, coarser } from './derive.js';
 import { EYE_COLOURS } from './eyes.js';
+import { markDepth, MARK_HIDE } from './skin.js';
 
 const clamp01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
 const smooth = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -29,14 +30,14 @@ const LIN = Float32Array.from({ length: 256 }, (_, i) => { const c = i / 255; re
 // From the skin material's own uniforms, so every look a page sets (skinMaterial's userData.set) bakes as it shows.
 // paint(out, k, rest, n, lip, cav, mark, arm): rest is the vertex's place in the base mesh's frame (decimetres), n its
 // normal now; writes linear rgb to out[k..k+2].
-function skinPainter(mat) {
+function skinPainter(mat, base) {   // base: the human base (fig.B), for the face's front depth (skin.js markDepth)
   const u = mat.userData.u, v3 = (c) => [c.x, c.y, c.z], cl = (c) => [c.r, c.g, c.b];
   const S = cl(u.uSkin.value), LP = cl(u.uLip.value), BR = cl(u.uBrow.value), SU = cl(u.uSuit.value);
   const crease = v3(u.uCrease.value), hiT = v3(u.uHiTint.value), shD = v3(u.uShadeDark.value);
   const E = u.uEyeC.value, D = u.uD.value, FZ = u.uFaceZ.value, paintK = u.uPaint.value, sock = u.uSocket.value, bone = u.uBone.value;
   const BX = u.uBrowX.value, BY = u.uBrowY.value, BT = u.uBrowT.value, bAmt = u.uBrowAmt.value, cavK = u.uCav.value;
   const J = u.uJoints.value, sTop = u.uSuitTop.value, sArms = u.uSuitArms.value, sLegs = u.uSuitLegs.value, sOn = u.uSuitOn.value;
-  const MB = u.uMarkBox.value, MZ = u.uMarkZ.value;
+  const MB = u.uMarkBox.value, MZ = u.uMarkZ.value, MD = markDepth(base, [MB.x, MB.y, MB.z, MB.w]);   // (skin.js: marks only on the front surface)
   // the painted marks, read once and averaged over a few millimetres round each vertex (a liner line is thinner than
   // the space between two vertices: a point sample would miss it)
   const mk = mat.userData.marks; let img = null, W = 0, H = 0;
@@ -73,7 +74,7 @@ function skinPainter(mat) {
       } }
     // painted marks, from the front, faded where the surface turns away
     if (img) { const mu = (rx - MB.x) / MB.z, mv = (ry - MB.y) / MB.w;
-      if (mu > 0 && mu < 1 && mv > 0 && mv < 1 && rz > MZ) { const m = markAt(mu, mv), ma = m[3] * smooth(-0.05, 0.3, nz); if (ma > 0) { r = mix(r, m[0], ma); g = mix(g, m[1], ma); b = mix(b, m[2], ma); keep = Math.max(keep, ma); } } }
+      if (mu > 0 && mu < 1 && mv > 0 && mv < 1 && rz > MZ) { const m = markAt(mu, mv), dz = MD.at(mu, mv), ma = m[3] * smooth(-0.05, 0.3, nz) * smooth(dz - MARK_HIDE[0], dz - MARK_HIDE[1], rz); if (ma > 0) { r = mix(r, m[0], ma); g = mix(g, m[1], ma); b = mix(b, m[2], ma); keep = Math.max(keep, ma); } } }
     // a bone crest, lit along its top
     if (bone) { const f = (1 + bone * 0.32 * smooth(0.25, 0.95, mx)) * (1 - bone * 0.3 * my); r *= f; g *= f; b *= f; }
     // the brows: the shader's band, with its hairs averaged
@@ -135,7 +136,7 @@ function reopen(list) {
   return B;
 }
 // one skin painter per material in a bake (each reads the marks canvas once)
-const painterOf = (ctx, mat) => { let p = ctx.get(mat); if (!p) ctx.set(mat, (p = skinPainter(mat))); return p; };
+const painterOf = (ctx, mat, base) => { let p = ctx.get(mat); if (!p) ctx.set(mat, (p = skinPainter(mat, base))); return p; };
 
 /* ---------------- the skeleton, for a figure that moves ---------------- */
 // The figure's bones where they are now (the arms-down pose the page shows is the pose they are bound in, every bone's
@@ -175,7 +176,7 @@ function bakeBody(fig, B, ctx, keep, rig) {
   const base = fig.B, N = base.N, p = fig.p0, q = base.quads, full = !(keep < Infinity) || !base.derived.lod;
   const rep = full ? null : coarser(base, keep).rep, R_ = (i) => (rep ? rep[i] : i);
   const nrm = quadNormals(p, q, N, new Float32Array(N * 3));
-  const paint = painterOf(ctx, fig.skin), b = bucket(B, 0.6, 0, 'skin'), at = new Int32Array(N).fill(-1), col = [0, 0, 0];
+  const paint = painterOf(ctx, fig.skin, fig.B), b = bucket(B, 0.6, 0, 'skin'), at = new Int32Array(N).fill(-1), col = [0, 0, 0];
   const R = base.rest, lip = base.lip, cav = fig.cav0, mark = fig.mark0, armW = base.armW, hand = base.derived.hand;
   const first = b.P.length / 3, sum = [], cnt = [], done = new Uint8Array(N);
   for (let f = 0; f < q.length; f++) {
@@ -259,7 +260,7 @@ function collect(root, fig, B, ctx, grid, rig, mode, label) {
     // how each vertex is coloured, and which finish each triangle takes
     let colour, finishOf;
     if (mat === fig.skin) {
-      const paint = painterOf(ctx, mat), at = g.attributes, R = at.aRest?.array, L = at.aLip?.array, C = at.aCav?.array, M = at.aMark?.array, A = at.aArm?.array;
+      const paint = painterOf(ctx, mat, fig.B), at = g.attributes, R = at.aRest?.array, L = at.aLip?.array, C = at.aCav?.array, M = at.aMark?.array, A = at.aArm?.array;
       colour = (i, nz) => { paint(col, 0, R ? R[i * 3] : 0, R ? R[i * 3 + 1] : 0, R ? R[i * 3 + 2] : 0, nz, L ? L[i] : 0, C ? C[i * 2] : 0, C ? C[i * 2 + 1] : 0, M ? M[i * 2] : 0, M ? M[i * 2 + 1] : 0, A ? A[i * 2] : 0, A ? A[i * 2 + 1] : 0); return col; };
       finishOf = () => [0.6, 0, 'skin'];
     } else if (mat.userData?.u?.uPrimary && g.attributes.aData) {

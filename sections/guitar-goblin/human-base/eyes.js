@@ -43,6 +43,9 @@ export function makeEyes(o = {}) {
       mat.map = t.map; mat.emissiveMap = t.em; mat.emissiveIntensity = look.glow * 1.4; mat.needsUpdate = true;
       return eyes;
     },
+    // each eye's aim: { L: [yaw, pitch], R: [yaw, pitch] } in radians (face.js gazeOf), yaw + toward the figure's left,
+    // pitch + up; l is the figure's left eye
+    aim(g) { l.rotation.set(-g.L[1], g.L[0], 0, 'YXZ'); r.rotation.set(-g.R[1], g.R[0], 0, 'YXZ'); return eyes; },
     // each eye where its helper sphere is (vertex lists), at its size, from positions p in metres
     place(lists, p) {
       for (const [m, list] of [[l, lists.l], [r, lists.r]]) {

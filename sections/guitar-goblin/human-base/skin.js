@@ -24,6 +24,53 @@ export function noiseTexture(size = 256) {
 }
 let shared = null;
 
+// The face's front, seen from straight ahead in the base pose: over the marks' box, the depth (z, decimetres) of the
+// nearest surface at each point. Marks are laid on from the front, so without this they would also land on skin that is
+// folded away behind the front surface (the upper lid's skin tucked under the brow's crease, the inside of the lips);
+// a lid that closes, or lips that part, would then bring that paint into view as ragged edges. Once per base.
+export function markDepth(B, box, W = 256, H = 320) {
+  const key = box.join(',');
+  if (B._markDepth && B._markDepth.key === key) return B._markDepth;
+  const [x0, y0, bw, bh] = box, R = B.rest, Q = B.quads, D = new Float32Array(W * H).fill(-Infinity);
+  const tri = (a, b, c) => {
+    const P = [a, b, c].map((i) => [((R[i * 3] - x0) / bw) * W, ((R[i * 3 + 1] - y0) / bh) * H, R[i * 3 + 2]]);
+    const lx = Math.max(0, Math.floor(Math.min(P[0][0], P[1][0], P[2][0]))), hx = Math.min(W - 1, Math.ceil(Math.max(P[0][0], P[1][0], P[2][0])));
+    const ly = Math.max(0, Math.floor(Math.min(P[0][1], P[1][1], P[2][1]))), hy = Math.min(H - 1, Math.ceil(Math.max(P[0][1], P[1][1], P[2][1])));
+    if (lx > hx || ly > hy) return;
+    const det = (P[1][1] - P[2][1]) * (P[0][0] - P[2][0]) + (P[2][0] - P[1][0]) * (P[0][1] - P[2][1]); if (Math.abs(det) < 1e-9) return;
+    for (let y = ly; y <= hy; y++) for (let x = lx; x <= hx; x++) {
+      const px = x + 0.5, py = y + 0.5, l0 = ((P[1][1] - P[2][1]) * (px - P[2][0]) + (P[2][0] - P[1][0]) * (py - P[2][1])) / det, l1 = ((P[2][1] - P[0][1]) * (px - P[2][0]) + (P[0][0] - P[2][0]) * (py - P[2][1])) / det, l2 = 1 - l0 - l1;
+      if (l0 < -0.02 || l1 < -0.02 || l2 < -0.02) continue;
+      const z = l0 * P[0][2] + l1 * P[1][2] + l2 * P[2][2], k = y * W + x; if (z > D[k]) D[k] = z;
+    }
+  };
+  for (let f = 0; f < Q.length; f += 4) { tri(Q[f], Q[f + 1], Q[f + 2]); tri(Q[f], Q[f + 2], Q[f + 3]); }
+  // where nothing was found, nothing is hidden
+  for (let k = 0; k < D.length; k++) if (D[k] === -Infinity) D[k] = -1e3;
+  return (B._markDepth = { key, W, H, data: D, at: (u, v) => D[Math.min(H - 1, Math.max(0, Math.floor(v * H))) * W + Math.min(W - 1, Math.max(0, Math.floor(u * W)))] });
+}
+// The lids' edges as the face shows them from the front: round each eye, the line where the skin ends and the eye
+// opening begins (seen from ahead, the opening is where the nearest surface lies far back, behind the eyeball's front).
+// Rings of points in the marks' frame (metres from the point between the eyes, x to the figure's left, y up), with each
+// eye's centre: { c: [x, y], pts: [[x, y], ...] }, as the liner and the surround draw along them.
+export function lidRings(B, md, box, ec) {
+  const R = B.rest, [x0, y0, bw, bh] = box, N = 72;
+  return ['l', 'r'].map((k) => {
+    const list = B.info.eyes[k], c = [0, 0, 0]; for (const i of list) for (let q = 0; q < 3; q++) c[q] += R[i * 3 + q] / list.length;
+    let r = 0; for (const i of list) r += Math.hypot(R[i * 3] - c[0], R[i * 3 + 1] - c[1], R[i * 3 + 2] - c[2]) / list.length;
+    const open = (x, y) => md.at((x - x0) / bw, (y - y0) / bh) < c[2] + 0.3 * r, rad = [];
+    for (let a = 0; a < N; a++) {
+      const ang = (a / N) * Math.PI * 2, dx = Math.cos(ang), dy = Math.sin(ang); let e = 0;
+      if (open(c[0], c[1])) { for (let t = 0.02; t < 2.2; t += 0.01) { if (!open(c[0] + dx * t * r, c[1] + dy * t * r)) { e = t * r; break; } } }
+      rad.push(e || 0.5 * r);
+    }
+    for (let it = 0; it < 3; it++) { const r0 = rad.slice(); for (let a = 0; a < N; a++) rad[a] = 0.25 * r0[(a + N - 1) % N] + 0.5 * r0[a] + 0.25 * r0[(a + 1) % N]; }
+    const cx = (c[0] - ec[0]) / 10, cy = (c[1] - ec[1]) / 10;
+    return { c: [cx, cy], pts: rad.map((e, a) => [cx + (Math.cos((a / N) * Math.PI * 2) * e) / 10, cy + (Math.sin((a / N) * Math.PI * 2) * e) / 10]) };
+  });
+}
+// how much of a mark a point keeps: all of it on the front surface, none on skin a few millimetres behind it
+export const MARK_HIDE = [0.03, 0.012];   // decimetres behind the front: gone at the first, whole at the second
 export function skinMaterial(B, o = {}) {
   shared ||= noiseTexture();
   const m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.6, metalness: 0, specularIntensity: 0.42, sheen: 0.2, sheenRoughness: 0.5, sheenColor: new THREE.Color(0xffe6dc) });
@@ -48,7 +95,7 @@ export function skinMaterial(B, o = {}) {
     uD: { value: d }, uPaint: { value: 1 }, uSocket: { value: 0.4 }, uBone: { value: 0 },
     // painted marks (liner, freckles, stubble, tattoos, anything a page draws): a canvas laid on the face from the front,
     // in the base pose's frame, so the marks ride every morph. uMarkBox: x0, y0, width, height in decimetres
-    uMarkTex: { value: null }, uMarkBox: { value: new THREE.Vector4() }, uMarkZ: { value: 0 },
+    uMarkTex: { value: null }, uMarkBox: { value: new THREE.Vector4() }, uMarkZ: { value: 0 }, uMarkDepth: { value: null },
   };
   m.userData.u = u; m.userData.cover = { on: true, torso: false, arms: 0, legs: 0 };
   m.userData.set = (s = {}) => {
@@ -78,6 +125,8 @@ export function skinMaterial(B, o = {}) {
   const MW = 2.4, MH = 3.0, canvas = document.createElement('canvas'); canvas.width = 1024; canvas.height = 1280;
   const g = canvas.getContext('2d'), tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
   u.uMarkTex.value = tex; u.uMarkBox.value.set(ec[0] - MW / 2, ec[1] - MH * 0.62, MW, MH); u.uMarkZ.value = ec[2] - 0.9;
+  const box = [ec[0] - MW / 2, ec[1] - MH * 0.62, MW, MH], md = markDepth(B, box), rings = lidRings(B, md, box, ec);
+  { const dt = new THREE.DataTexture(md.data, md.W, md.H, THREE.RedFormat, THREE.FloatType); dt.needsUpdate = true; u.uMarkDepth.value = dt; }
   // ctx.at(x, y): a point in the head frame (metres from the point between the eyes, x to the figure's left, y up) to
   // canvas pixels; ctx.mm(v): millimetres to pixels; ctx.eye: the eye centres' x and y in that frame
   const eyeX = Math.abs(B.marks.d / 2) / 10, ctx = {
@@ -86,7 +135,7 @@ export function skinMaterial(B, o = {}) {
     // the base's landmarks in the same frame (metres), for placing marks on real features: lm.noseTip, lm.chin, lm.mouthL ...
     lm: Object.fromEntries(Object.entries(B.marks.L).map(([k, i]) => [k, [(R[i * 3] - ec[0]) / 10, (R[i * 3 + 1] - ec[1]) / 10]])),
     // each eye opening's edge (the mesh's hole round the eye), in the same frame, ordered round it: [[x, y], ...]
-    holes: B.derived.eyeRings,   // the lid edges as rings of points (derive.js)
+    holes: rings,   // the lids' edges as rings of points, as the face shows them from the front (lidRings)
   };
   m.userData.marks = ctx;
   let painters = [];
@@ -100,7 +149,7 @@ export function skinMaterial(B, o = {}) {
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLip = aLip; vOP = position; vON = normal; vRest = aRest; vCav = aCav; vMark = aMark; vArm = aArm;');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `uniform vec3 uSkin; uniform vec3 uLip; uniform sampler2D uNoise; uniform float uWrap; uniform vec3 uScatter; uniform vec3 uCrease; uniform vec3 uHiTint; uniform vec3 uShadeDark; uniform vec3 uSuit; uniform float uSuitOn; uniform float uCav;
-uniform vec3 uBrow; uniform float uBrowAmt; uniform vec2 uBrowX; uniform vec3 uBrowY; uniform vec2 uBrowT; uniform float uFaceZ; uniform vec3 uEyeC; uniform float uD; uniform float uPaint; uniform float uSocket; uniform float uBone; varying vec2 vMark; uniform float uSuitTop; uniform float uSuitArms; uniform float uSuitLegs; uniform vec4 uJoints; varying vec2 vArm; uniform sampler2D uMarkTex; uniform vec4 uMarkBox; uniform float uMarkZ;
+uniform vec3 uBrow; uniform float uBrowAmt; uniform vec2 uBrowX; uniform vec3 uBrowY; uniform vec2 uBrowT; uniform float uFaceZ; uniform vec3 uEyeC; uniform float uD; uniform float uPaint; uniform float uSocket; uniform float uBone; varying vec2 vMark; uniform float uSuitTop; uniform float uSuitArms; uniform float uSuitLegs; uniform vec4 uJoints; varying vec2 vArm; uniform sampler2D uMarkTex; uniform sampler2D uMarkDepth; uniform vec4 uMarkBox; uniform float uMarkZ;
 varying float vLip; varying vec3 vOP; varying vec3 vON; varying vec3 vRest; varying vec2 vCav; float sHeight; float sSuit; float sAo; float sKeep;   // sKeep: how much is paint or lip, kept from the lifts and the sheen
 vec4 tri(vec3 p, vec3 bw, float s) { return texture2D(uNoise, p.zy * s) * bw.x + texture2D(uNoise, p.xz * s) * bw.y + texture2D(uNoise, p.xy * s) * bw.z; }
 #include <common>`)
@@ -125,7 +174,7 @@ vec4 tri(vec3 p, vec3 bw, float s) { return texture2D(uNoise, p.zy * s) * bw.x +
     col = mix(col, col * vec3(1.06, 0.93, 0.92), uPaint * front * 0.6 * clamp(warm, 0.0, 1.0)); }
   // painted marks, from the front: faded out where the surface turns away to the side
   { vec2 muv = (vRest.xy - uMarkBox.xy) / uMarkBox.zw;
-    if (muv.x > 0.0 && muv.x < 1.0 && muv.y > 0.0 && muv.y < 1.0 && vRest.z > uMarkZ) { vec4 mk = texture2D(uMarkTex, muv); float ma = mk.a * smoothstep(-0.05, 0.3, normalize(vON).z); col = mix(col, mk.rgb, ma); sKeep = max(sKeep, ma); } }
+    if (muv.x > 0.0 && muv.x < 1.0 && muv.y > 0.0 && muv.y < 1.0 && vRest.z > uMarkZ) { vec4 mk = texture2D(uMarkTex, muv); float ma = mk.a * smoothstep(-0.05, 0.3, normalize(vON).z) * smoothstep(texture2D(uMarkDepth, muv).r - 0.03, texture2D(uMarkDepth, muv).r - 0.012, vRest.z); col = mix(col, mk.rgb, ma); sKeep = max(sKeep, ma); } }
   // a bone crest a species has raised: lit along its top
   col *= (1.0 + uBone * 0.32 * smoothstep(0.25, 0.95, vMark.x)) * (1.0 - uBone * 0.3 * vMark.y);
   // the brows: a band along a gentle arch from the inner end to the outer, thick at the head and thin at the tail,

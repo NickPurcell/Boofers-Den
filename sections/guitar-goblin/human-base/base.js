@@ -11,6 +11,7 @@
 //   fig.addEventListener('shaped', () => ...); // after every update(): re-place anything attached
 //   fig.landmark('jawL')                       // { p, n, up, s } in metres, after the morphs
 //   fig.region('scalp'), fig.surface           // vertex numbers on the live mesh; the live mesh itself
+//   fig.set({ face: 'grin', gaze: { L: [0.3, -0.1], R: [0.3, -0.1] } })   // an expression and where each eye looks (face.js)
 //
 // Frame: metres, y up, the figure faces +z, its left is +x, feet on y = 0, centred on x = 0. The base pose has the
 // arms out at about 45 degrees.
@@ -18,6 +19,8 @@ import * as THREE from 'three';
 import { skinMaterial } from './skin.js';
 import { decode, deriveAll, unpack, fingerprint, quadNormals } from './derive.js';
 import { makeEyes } from './eyes.js';
+import { faceUnits, gazeOf } from './face.js';
+import { makeTeeth } from './teeth.js';
 
 const DATA = new URL('./data/', import.meta.url);
 const ARM_DEG = 9, ELBOW_DEG = 10, CURL = 1.15;   // the arms-down pose: the upper arm this far out from the side, the elbow bent this much, the fingers curled this far (radians at the tips)
@@ -51,7 +54,7 @@ export const SLIDERS = {
   ],
 };
 const ALL = [...SLIDERS.body, ...SLIDERS.face, ...SLIDERS.head];
-const FACE_KEYS = new Set([...SLIDERS.face, ...SLIDERS.head].map((x) => x[0]));
+const FACE_KEYS = new Set([...SLIDERS.face, ...SLIDERS.head].map((x) => x[0]).concat(['face', 'faceK', 'gaze', 'eyesWide']));
 export const DEFAULTS = Object.fromEntries(ALL.map((s) => [s[0], s[4]]));
 
 // muscle and weight each run min .. average .. max; a value between two gives each its share
@@ -65,6 +68,7 @@ function weights(s, extra) {
   }
   for (const [k, , , , , lo, hi] of ALL) if (hi) { const v = s[k] ?? 0; add(v < 0 ? lo : hi, Math.abs(v)); }
   for (const [k] of extra) add(k, s[k] ?? 0);
+  for (const [u, w] of faceUnits(s)) add('xp-' + u, w);   // the expression's units (face.js)
   return W;
 }
 
@@ -163,6 +167,7 @@ class Figure extends THREE.Group {
     this.skin = skinMaterial(B, o.skin);
     this.body = new THREE.Mesh(geo, this.skin); this.body.castShadow = this.body.receiveShadow = true; this.body.frustumCulled = false;
     this.eyes = makeEyes(o.eyes); this.add(this.body, this.eyes.l, this.eyes.r);
+    this.teeth = makeTeeth(); this.add(this.teeth.group);   // behind the lips; they show when the mouth opens (teeth.js)
     this.work = new Float32Array(B.N * 3); this.p0 = new Float32Array(B.N * 3); this.n0 = new Float32Array(B.N * 3);
     this.cav0 = new Float32Array(B.N * 2); this.tmp = new Float32Array(B.N);
     this.update();
@@ -188,6 +193,7 @@ class Figure extends THREE.Group {
       const { d, idx } = tg;
       for (let k = 0; k < idx.length; k++) { const i = idx[k] * 3, j = k * 3; w[i] += wt * d[j]; w[i + 1] += wt * d[j + 1]; w[i + 2] += wt * d[j + 2]; }
     }
+    this.eyesWide(w); this.lidsClear(w);
     lap('morphs');
     // the cloth under the undersuit and the arms' pose depend only on the body: when only a face or head slider has
     // moved, the covered and posed vertices are where they were, so their last result is reused
@@ -215,10 +221,66 @@ class Figure extends THREE.Group {
     if (this.sub) { const nb = quadNormals(p0, B.quads, N, this.n0), na = g.attributes.normal.array; subdivide(B.T, nb, 3, na); for (let i = 0; i < na.length; i += 3) { const l = Math.sqrt(na[i] * na[i] + na[i + 1] * na[i + 1] + na[i + 2] * na[i + 2]) || 1; na[i] /= l; na[i + 1] /= l; na[i + 2] /= l; } g.attributes.normal.needsUpdate = true; }
     else g.computeVertexNormals();
     g.computeBoundingSphere(); lap('normals');
-    this.eyes.place(B.info.eyes, p0);
+    this.eyes.place(B.info.eyes, p0); // each eye's aim; with no gaze the eyes' own turn is left as it is (once a gaze is taken away, they come back to
+    // straight ahead)
+    if (this.state.gaze) { this.eyes.aim(gazeOf(this.state)); this._gazed = true; } else if (this._gazed) { this.eyes.aim(gazeOf({})); this._gazed = false; }
+    this.teeth.place(this);
     this.ms = Math.round(performance.now() - t0);
     this.dispatchEvent({ type: 'shaped' }); lap('listeners');
     return this;
+  }
+  // Eyes held wide whatever the rest of the face does (state.eyesWide 0..1): a grin bunches the cheeks up into the lower
+  // lids and narrows the eyes; this takes the mouth's and the nose's units back off the lower lids and the skin just
+  // under them, so the cheeks stay bunched below while the eyes stay open.
+  eyesWide(w) {
+    const B = this.B, k = Math.min(1, Math.max(0, Number(this.state.eyesWide) || 0)); if (!k) return;
+    const units = faceUnits(this.state), eyes = ['l', 'r'].map((e) => {
+      const list = B.info.eyes[e], c = [0, 0, 0]; for (const i of list) for (let q = 0; q < 3; q++) c[q] += B.rest[i * 3 + q] / list.length;
+      let r = 0; for (const i of list) r += Math.hypot(B.rest[i * 3] - c[0], B.rest[i * 3 + 1] - c[1], B.rest[i * 3 + 2] - c[2]) / list.length;
+      return { c, r };
+    });
+    for (const [u, wt] of units) {
+      if (!/^(mouth|nose)-/.test(u)) continue;
+      const t = B.targets.get('xp-' + u); if (!t) continue;
+      const { d, idx } = t;
+      for (let j = 0; j < idx.length; j++) {
+        const i = idx[j], x = B.rest[i * 3], y = B.rest[i * 3 + 1], z = B.rest[i * 3 + 2]; let f = 0;
+        for (const { c, r } of eyes) { const dd = Math.hypot(x - c[0], y - c[1], z - c[2]) / r, below = y < c[1] + 0.3 * r ? 1 : 0; f = Math.max(f, below * Math.min(1, Math.max(0, (1.9 - dd) / 0.8))); }
+        if (f > 0) { const a = k * f * wt; w[i * 3] -= a * d[j * 3]; w[i * 3 + 1] -= a * d[j * 3 + 1]; w[i * 3 + 2] -= a * d[j * 3 + 2]; }
+      }
+    }
+    // and the lids drawn apart: the upper along its own opening unit, the lower pulled down a little round the eye
+    for (const [e, side] of [[0, 'left'], [1, 'right']]) {
+      const t = B.targets.get(`xp-eye-${side}-opened-up`); if (t) { const { d, idx } = t, a = 0.5 * k; for (let j = 0; j < idx.length; j++) { const i = idx[j] * 3; w[i] += a * d[j * 3]; w[i + 1] += a * d[j * 3 + 1]; w[i + 2] += a * d[j * 3 + 2]; } }
+      const { c, r } = eyes[e];
+      for (let i = 0; i < B.N; i++) {
+        if (!B.inBody[i]) continue;
+        const x = B.rest[i * 3] - c[0], y = B.rest[i * 3 + 1] - c[1], z = B.rest[i * 3 + 2] - c[2]; if (y > 0 || z < 0.2 * r) continue;
+        const q = Math.hypot(x / 1.25, y) / r; if (q > 1.7) continue;
+        const f = q < 0.55 ? q / 0.55 : Math.max(0, (1.7 - q) / 1.15);   // nothing inside the opening; most at the lid's edge
+        w[i * 3 + 1] -= k * 0.14 * r * f * f;
+      }
+    }
+  }
+  // Eyes looking down stay open: with a gaze set below level, each upper lid's edge is kept at or above the top of that
+  // eye's iris, however far the expression and the build's own droop would bring it down (the lid is lifted back along
+  // its own closing unit, data's xp-eye-*-closure). w: positions in decimetres, after the morphs.
+  lidsClear(w) {
+    const B = this.B, st = this.state; if (!st.gaze) return;
+    const g = gazeOf(st), lids = (B._lids ||= ['l', 'r'].map((k) => {
+      const t = B.targets.get(`xp-eye-${k === 'l' ? 'left' : 'right'}-closure`); if (!t) return null;
+      let apex = -1, dy = 0; for (let j = 0; j < t.idx.length; j++) if (t.d[j * 3 + 1] < dy) { dy = t.d[j * 3 + 1]; apex = j; }   // the lid's edge: what the unit lowers most
+      return apex < 0 ? null : { t, v: t.idx[apex], dy };
+    }));
+    for (const [k, s, L] of [['l', 'L', lids[0]], ['r', 'R', lids[1]]]) {
+      const pitch = g[s][1]; if (!L || pitch >= 0) continue;
+      const list = B.info.eyes[k], c = [0, 0, 0]; for (const i of list) for (let q = 0; q < 3; q++) c[q] += w[i * 3 + q] / list.length;
+      let r = 0; for (const i of list) r += Math.hypot(w[i * 3] - c[0], w[i * 3 + 1] - c[1], w[i * 3 + 2] - c[2]) / list.length;
+      const irisTop = c[1] + 0.97 * r * Math.sin(pitch + 0.52) + 0.03 * r, y = w[L.v * 3 + 1];   // (eyes.js: the iris reaches 0.165 of the way round from the front)
+      if (y >= irisTop) continue;
+      const back = Math.min(1.5, (irisTop - y) / -L.dy), { d, idx } = L.t;   // lift the lid back along its closing unit
+      for (let j = 0; j < idx.length; j++) { const i = idx[j] * 3; w[i] -= back * d[j * 3]; w[i + 1] -= back * d[j * 3 + 1]; w[i + 2] -= back * d[j * 3 + 2]; }
+    }
   }
   // Under the undersuit the body reads as cloth, not paint: the covered skin is smoothed so small modelled detail does
   // not show through, and stands a hair proud of the body. The
@@ -338,7 +400,7 @@ class Figure extends THREE.Group {
     }
   }
   // the head's vertices (anything a face or head target moves), found once
-  _headSet() { if (!this.__head) { const h = new Set(); for (const [, , , , , lo, hi] of [...SLIDERS.face, ...SLIDERS.head]) for (const n of [lo, hi]) { const t = n && this.B.targets.get(n); if (t) for (const i of t.idx) h.add(i); } for (const t of this.extra.values()) for (const i of t.idx) h.add(i); for (const i of this.B.regions.head) h.add(i); this.__head = h; } return this.__head; }
+  _headSet() { if (!this.__head) { const h = new Set(); for (const [, , , , , lo, hi] of [...SLIDERS.face, ...SLIDERS.head]) for (const n of [lo, hi]) { const t = n && this.B.targets.get(n); if (t) for (const i of t.idx) h.add(i); } for (const t of this.extra.values()) for (const i of t.idx) h.add(i); for (const [n, t] of this.B.targets) if (n.startsWith('xp-')) for (const i of t.idx) h.add(i); for (const i of this.B.regions.head) h.add(i); this.__head = h; } return this.__head; }
   // how hollow or proud the surface is round each vertex, fine and broad: creases and hollows shade, ridges catch light
   cavity() {
     const B = this.B, T = B.T, p = this.p0, n = quadNormals(p, B.quads, B.N, this.n0), c = this.cav0, N = B.N, tmp = this.tmp;
