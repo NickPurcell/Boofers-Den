@@ -60,3 +60,9 @@ test("the young: the data carries a baby and a child of each gender, the NOTICE 
   assert.ok(baby.get("mouth-open") > 0.2 && baby.get("mouth-corner-puller") < grown.get("mouth-corner-puller") && baby.get("eye-left-slit") > 0.3 && baby.cheeks > 0.3, "a baby's smile: the mouth open, the corners gentle, crescent eyes, cheeks up");
   assert.deepEqual([...F.faceUnits({ face: "glare", age: -1 })], [...F.faceUnits({ face: "glare" })], "a frown is the same at any age");
 });
+
+test("a grown face's expressions are moved in full, whatever its build; only a young face's are scaled (base.js)", () => {
+  const src = readFileSync(join(HB, "base.js"), "utf8");
+  assert.match(src, /sc\[v\] = was > 0 && young \?/, "the per-point scale applies only below age 0");
+  assert.match(src, /const young = \(Number\.isFinite\(this\.state\.age\) \? this\.state\.age : 0\) < 0/);
+});

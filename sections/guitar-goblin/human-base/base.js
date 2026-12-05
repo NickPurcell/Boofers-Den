@@ -197,16 +197,16 @@ class Figure extends THREE.Group {
     { const yu = this.skin.userData.u.uYouth; if (yu) yu.value = Math.max(0, Math.min(1, -(Number.isFinite(this.state.age) ? this.state.age : 0))); }
     const morph = (tg, wt) => { const { d, idx } = tg; for (let k = 0; k < idx.length; k++) { const i = idx[k] * 3, j = k * 3; w[i] += wt * d[j]; w[i + 1] += wt * d[j + 1]; w[i + 2] += wt * d[j + 2]; } };
     for (const [name, wt] of weights(this.state, this.extra)) { const tg = B.targets.get(name) || this.extra.get(name); if (tg) morph(tg, wt); }
-    // the expression's units (face.js), made on a grown face: on a smaller one (a child's, a baby's) each point moves by
-    // as much less as the face round it is smaller than the grown one (the lengths of its own edges, now against at
-    // rest), so a small mouth makes a small smile rather than tearing; a grown face (within a tenth) is moved in full
+    // the expression's units (face.js), made on a grown face: on a young one (age below 0: a child's, a baby's) each
+    // point moves by as much less as the face round it is smaller than at rest (the lengths of its own edges), so a small
+    // mouth makes a small smile rather than tearing. A grown face, whatever its build, is moved in full, as it always was
     { const units = faceUnits(this.state);
       if (units.size) {
-        const T = B.T, R = B.rest, sc = (this.faceLocal ||= new Float32Array(B.N)), touched = (B._xpIdx ||= (() => { const h = new Set(); for (const [n, t] of B.targets) if (n.startsWith('xp-')) for (const i of t.idx) h.add(i); return Uint32Array.from(h); })());
+        const young = (Number.isFinite(this.state.age) ? this.state.age : 0) < 0, T = B.T, R = B.rest, sc = (this.faceLocal ||= new Float32Array(B.N)), touched = (B._xpIdx ||= (() => { const h = new Set(); for (const [n, t] of B.targets) if (n.startsWith('xp-')) for (const i of t.idx) h.add(i); return Uint32Array.from(h); })());
         for (const v of touched) {
           let now = 0, was = 0;
           for (let k = T.veo[v]; k < T.veo[v + 1]; k++) { const e = T.ve[k], a = T.EV[e * 2] * 3, b = T.EV[e * 2 + 1] * 3; now += Math.hypot(w[a] - w[b], w[a + 1] - w[b + 1], w[a + 2] - w[b + 2]); was += Math.hypot(R[a] - R[b], R[a + 1] - R[b + 1], R[a + 2] - R[b + 2]); }
-          sc[v] = was > 0 ? Math.min(1, now / was / 0.9) : 1;
+          sc[v] = was > 0 && young ? Math.min(1, now / was / 0.9) : 1;
         }
         for (const [u, wt] of units) { const tg = B.targets.get('xp-' + u); if (!tg) continue; const { d, idx } = tg; for (let k = 0; k < idx.length; k++) { const i = idx[k] * 3, j = k * 3, f = wt * sc[idx[k]]; w[i] += f * d[j]; w[i + 1] += f * d[j + 1]; w[i + 2] += f * d[j + 2]; } }
       } }
