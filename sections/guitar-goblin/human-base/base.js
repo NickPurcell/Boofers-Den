@@ -74,6 +74,7 @@ function weights(s, extra) {
   }
   for (const [k, , , , , lo, hi] of ALL) if (hi) { const v = s[k] ?? 0; add(v < 0 ? lo : hi, Math.abs(v)); }
   for (const [k] of extra) add(k, s[k] ?? 0);
+  const cheeks = faceUnits(s).cheeks || 0; if (cheeks > 0) add('cheeks-incr', cheeks);   // a baby's smiling cheeks (face.js)
   return W;
 }
 
@@ -213,7 +214,7 @@ class Figure extends THREE.Group {
     lap('morphs');
     // the cloth under the undersuit and the arms' pose depend only on the body: when only a face or head slider has
     // moved, the covered and posed vertices are where they were, so their last result is reused
-    const cov = this.skin.userData.cover || {}, bodyKey = JSON.stringify([...Object.entries(this.state).filter(([k]) => !FACE_KEYS.has(k)), cov.on, cov.torso, cov.arms, cov.legs]);
+    const cov = this.skin.userData.cover || {}, bodyKey = JSON.stringify([...Object.entries(this.state).filter(([k]) => !FACE_KEYS.has(k)), cov.on, cov.torso, cov.arms, cov.legs, cov.nappy]);
     const keep = (this._keep ||= { key: null, idx: null, pos: null });
     if (keep.key === bodyKey && keep.idx) { const { idx, pos } = keep; for (let j = 0; j < idx.length; j++) { const i = idx[j] * 3; w[i] = pos[j * 3]; w[i + 1] = pos[j * 3 + 1]; w[i + 2] = pos[j * 3 + 2]; } lap('cloth'); lap('pose'); }
     else {
@@ -309,7 +310,7 @@ class Figure extends THREE.Group {
   clothe(w) {
     const B = this.B, T = B.T, cov = this.skin.userData.cover || {}, N = B.N, R = B.rest, J = this.skin.userData.u.uJoints.value;
     if (!cov.on) return;
-    const mask = (this._mask ||= new Float32Array(N)), key = `${cov.torso}|${cov.arms}|${cov.legs}`;
+    const mask = (this._mask ||= new Float32Array(N)), key = `${cov.torso}|${cov.arms}|${cov.legs}|${cov.nappy}`;
     if (this._maskKey !== key) {
       this._maskKey = key;
       const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -320,6 +321,7 @@ class Figure extends THREE.Group {
         let m = ss(hem - 0.1, hem + 0.1, y) * (1 - ss(top - 0.1, top + 0.1, y)) * (1 - ss(0.25, 0.6, arm));
         if (cov.torso) m = Math.max(m, ss(top - 0.15, top, y) * (1 - ss(J.w - 0.1, J.w + 0.05, y)) * (1 - ss(1.6, 1.78, x)) * (1 - ss(0.5, 0.7, arm)));
         if (cov.arms > 0) { const end = cov.arms >= 0.75 ? J.y - 0.25 : J.x + 0.2; m = Math.max(m, ss(0.25, 0.6, arm) * (1 - ss(end - 0.1, end + 0.05, x))); }
+        if (cov.nappy) { const nHem = -0.95 + 0.6 * ss(0.4, 1.6, x), nTop = 0.86 - 0.1 * ss(0, 1.2, x); m = ss(nHem - 0.03, nHem + 0.03, y) * (1 - ss(nTop - 0.03, nTop + 0.03, y)) * (1 - ss(0.25, 0.6, arm)); }   // (skin.js: the nappy)
         mask[i] = m;
       }
       // reach: only vertices with some cover are worked; collect them once
@@ -357,7 +359,8 @@ class Figure extends THREE.Group {
     for (const v of list) { const a = mask[v] * out[v]; w[v * 3] += sn[v * 3] * a; w[v * 3 + 1] += sn[v * 3 + 1] * a; w[v * 3 + 2] += sn[v * 3 + 2] * a; }
     }
     const n = quadNormals(w, B.quads, N, this.n0);
-    for (const v of list) { const a = 0.012 * mask[v]; w[v * 3] += n[v * 3] * a; w[v * 3 + 1] += n[v * 3 + 1] * a; w[v * 3 + 2] += n[v * 3 + 2] * a; }   // about 1 mm proud
+    const proud = cov.nappy ? 0.07 : 0.012;   // about 1 mm proud; a nappy, padded, well out
+    for (const v of list) { const a = proud * mask[v]; w[v * 3] += n[v * 3] * a; w[v * 3 + 1] += n[v * 3 + 1] * a; w[v * 3 + 2] += n[v * 3 + 2] * a; }
   }
   // Lower the arms from the base's A-pose: our own skinning on the CC0 skeleton weights (data/skin.bin says how much of
   // each vertex follows the upper arm, the forearm, the fingers and the thumb). The upper arm swings down about the

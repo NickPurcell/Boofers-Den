@@ -4,7 +4,9 @@
 //   morph in base.js), proud forms catch a little light;
 // - light that goes into skin comes out a little way off and redder: the diffuse term wraps past the shadow line;
 // - brows painted on, placed in the base mesh's own coordinates so they ride every morph;
-// - an optional plain undersuit from the waist to mid-thigh.
+// - an optional plain undersuit from the waist to mid-thigh (or, for a baby, a nappy; with trim, a little uniform).
+//   suitCover: { torso, arms, legs, nappy }: the nappy alone covers the hips, round the legs high; suitTrim: '#hex' (or
+//   null) paints a belt, a collar and a row of buttons in that colour (our own: no insignia).
 // Set the look with material.userData.set({ tone, lips, brow, browAmount, suit, suitOn, cavity }).
 import * as THREE from 'three';
 
@@ -85,7 +87,7 @@ export function skinMaterial(B, o = {}) {
     uSuit: { value: new THREE.Color(0x2b3038) }, uSuitOn: { value: 1 }, uCav: { value: 1 },
     // how much the undersuit covers: a top to the collarbones (0/1), sleeves (0 none, 0.5 to the elbow, 1 to the wrist),
     // and where the legs end (0 mid-thigh, 1 the ankle); the joints' places in the base frame say where those are
-    uSuitTop: { value: 0 }, uSuitArms: { value: 0 }, uSuitLegs: { value: 0 },
+    uSuitTop: { value: 0 }, uSuitArms: { value: 0 }, uSuitLegs: { value: 0 }, uNappy: { value: 0 }, uSuit2: { value: new THREE.Color(0x1d1f24) }, uTrim: { value: 0 },
     uJoints: { value: (() => { const J = (n) => { const l = B.info.joints[n], c = [0, 0, 0]; for (const i of l) for (let k = 0; k < 3; k++) c[k] += R[i * 3 + k] / l.length; return c; }; return new THREE.Vector4(Math.abs(J('l-elbow')[0]), Math.abs(J('l-hand')[0]), J('l-ankle')[1] + 0.25, J('neck')[1] - 0.55); })() },
     uBrow: { value: new THREE.Color(0x231a16) }, uBrowAmt: { value: 0.85 },
     uYouth: { value: 0 },   // 0 grown, 1 a baby (base.js sets it from the age): a baby's brows are a faint down
@@ -108,7 +110,8 @@ export function skinMaterial(B, o = {}) {
     if (s.suit) u.uSuit.value.set(s.suit);
     if (s.suitOn !== undefined) u.uSuitOn.value = s.suitOn ? 1 : 0;
     if (s.suitOn !== undefined || s.suitCover) m.userData.cover = { on: u.uSuitOn.value > 0.5, torso: u.uSuitTop.value > 0.5, arms: u.uSuitArms.value, legs: u.uSuitLegs.value, ...(s.suitCover || {}), ...(s.suitOn !== undefined ? { on: !!s.suitOn } : {}) };
-    if (s.suitCover) { const c = s.suitCover; if (c.torso !== undefined) u.uSuitTop.value = c.torso ? 1 : 0; if (c.arms !== undefined) u.uSuitArms.value = c.arms; if (c.legs !== undefined) u.uSuitLegs.value = c.legs; }
+    if (s.suitCover) { const c = s.suitCover; if (c.torso !== undefined) u.uSuitTop.value = c.torso ? 1 : 0; if (c.arms !== undefined) u.uSuitArms.value = c.arms; if (c.legs !== undefined) u.uSuitLegs.value = c.legs; if (c.nappy !== undefined) u.uNappy.value = c.nappy ? 1 : 0; }
+    if (s.suitTrim !== undefined) { u.uTrim.value = s.suitTrim ? 1 : 0; if (s.suitTrim) u.uSuit2.value.set(s.suitTrim); }
     if (s.cavity !== undefined) u.uCav.value = s.cavity;
     if (s.scatter) u.uScatter.value.set(...s.scatter);
     if (s.crease) u.uCrease.value.set(...s.crease);
@@ -150,7 +153,7 @@ export function skinMaterial(B, o = {}) {
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLip = aLip; vOP = position; vON = normal; vRest = aRest; vCav = aCav; vMark = aMark; vArm = aArm;');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `uniform vec3 uSkin; uniform vec3 uLip; uniform sampler2D uNoise; uniform float uWrap; uniform vec3 uScatter; uniform vec3 uCrease; uniform vec3 uHiTint; uniform vec3 uShadeDark; uniform vec3 uSuit; uniform float uSuitOn; uniform float uCav;
-uniform vec3 uBrow; uniform float uBrowAmt; uniform float uYouth; uniform vec2 uBrowX; uniform vec3 uBrowY; uniform vec2 uBrowT; uniform float uFaceZ; uniform vec3 uEyeC; uniform float uD; uniform float uPaint; uniform float uSocket; uniform float uBone; varying vec2 vMark; uniform float uSuitTop; uniform float uSuitArms; uniform float uSuitLegs; uniform vec4 uJoints; varying vec2 vArm; uniform sampler2D uMarkTex; uniform sampler2D uMarkDepth; uniform vec4 uMarkBox; uniform float uMarkZ;
+uniform vec3 uBrow; uniform float uBrowAmt; uniform float uYouth; uniform float uNappy; uniform vec3 uSuit2; uniform float uTrim; uniform vec2 uBrowX; uniform vec3 uBrowY; uniform vec2 uBrowT; uniform float uFaceZ; uniform vec3 uEyeC; uniform float uD; uniform float uPaint; uniform float uSocket; uniform float uBone; varying vec2 vMark; uniform float uSuitTop; uniform float uSuitArms; uniform float uSuitLegs; uniform vec4 uJoints; varying vec2 vArm; uniform sampler2D uMarkTex; uniform sampler2D uMarkDepth; uniform vec4 uMarkBox; uniform float uMarkZ;
 varying float vLip; varying vec3 vOP; varying vec3 vON; varying vec3 vRest; varying vec2 vCav; float sHeight; float sSuit; float sAo; float sKeep;   // sKeep: how much is paint or lip, kept from the lifts and the sheen
 vec4 tri(vec3 p, vec3 bw, float s) { return texture2D(uNoise, p.zy * s) * bw.x + texture2D(uNoise, p.xz * s) * bw.y + texture2D(uNoise, p.xy * s) * bw.z; }
 #include <common>`)
@@ -187,8 +190,9 @@ vec4 tri(vec3 p, vec3 bw, float s) { return texture2D(uNoise, p.zy * s) * bw.x +
     col = mix(col, uBrow * mix(0.8, 1.2, nF.r), band * smoothstep(0.25, 0.65, hairs + 0.25 * (1.0 - t)) * uBrowAmt * (1.0 - 0.8 * smoothstep(0.5, 1.0, uYouth))); }
   // light and shade from the form: creases and hollows darken (a touch warmer, where blood shows), proud forms lift
   float cf = vCav.x * 9.0, cb = vCav.y * 16.0;
-  sAo = 1.0 - uCav * (0.14 * smoothstep(0.2, 1.6, cb) + 0.28 * smoothstep(0.1, 1.0, cf));
-  col *= vec3(1.0) - (1.0 - sAo) * uShadeDark; col = mix(col, col * uCrease, uCav * 0.35 * smoothstep(0.2, 1.2, cf + cb));   // the shade, per channel
+  float cavK = uCav * (1.0 - 0.55 * smoothstep(0.5, 1.0, uYouth));   // (a baby's skin is smooth: its creases shade less)
+  sAo = 1.0 - cavK * (0.14 * smoothstep(0.2, 1.6, cb) + 0.28 * smoothstep(0.1, 1.0, cf));
+  col *= vec3(1.0) - (1.0 - sAo) * uShadeDark; col = mix(col, col * uCrease, cavK * 0.35 * smoothstep(0.2, 1.2, cf + cb));   // the shade, per channel
   col *= vec3(1.0) + (1.0 - sKeep) * uHiTint * uCav * (0.06 * smoothstep(0.0, 0.8, -cb) + 0.08 * smoothstep(0.05, 0.6, -cf));
   // the undersuit, in the base mesh's frame (decimetres); the arms hang out past |x| = 2.6 in the base pose, bare
   float waist = mix(1.05 - 0.12 * smoothstep(0.0, 1.2, abs(vRest.x)), uJoints.w, uSuitTop), hem = mix(-2.35 + 0.18 * smoothstep(0.4, 1.6, abs(vRest.x)), uJoints.z, uSuitLegs);
@@ -199,10 +203,21 @@ vec4 tri(vec3 p, vec3 bw, float s) { return texture2D(uNoise, p.zy * s) * bw.x +
   float shorts = smoothstep(hem - 0.02, hem + 0.02, vRest.y) * (1.0 - smoothstep(shortsTop - 0.02, shortsTop + 0.02, vRest.y)) * (1.0 - armK);
   float top = uSuitTop * step(shortsTop - 0.03, vRest.y) * (1.0 - smoothstep(waist - 0.02, waist + 0.02, vRest.y)) * mix(1.0, 1.0 - smoothstep(1.66, 1.72, abs(vRest.x)), smoothstep(shortsTop + 0.6, shortsTop + 0.9, vRest.y)) * (1.0 - smoothstep(0.55, 0.7, vArm.x));
   float body = max(shorts, top);
+  // a nappy instead: over the hips from below the navel, round the legs high (the leg holes rising to the hip's side)
+  float nHem = -0.95 + 0.6 * smoothstep(0.4, 1.6, abs(vRest.x)), nTop = 0.86 - 0.1 * smoothstep(0.0, 1.2, abs(vRest.x));
+  float nappy = smoothstep(nHem - 0.03, nHem + 0.03, vRest.y) * (1.0 - smoothstep(nTop - 0.03, nTop + 0.03, vRest.y)) * (1.0 - armK);
+  body = mix(body, nappy, uNappy);
   float sleeveEnd = mix(uJoints.x + 0.2, uJoints.y - 0.25, step(0.75, uSuitArms)), sleeve = step(0.01, uSuitArms) * armK * (uSuitArms >= 0.75 ? 1.0 - smoothstep(0.35, 0.65, vArm.y) : 1.0 - smoothstep(sleeveEnd - 0.02, sleeveEnd + 0.02, abs(vRest.x)));   // to the wrist: everything but the hand
   sSuit = uSuitOn * max(body, sleeve);
   float rib = (smoothstep(waist - 0.16, waist - 0.12, vRest.y) + (1.0 - smoothstep(hem + 0.1, hem + 0.14, vRest.y))) * (1.0 - armK);
-  col = mix(col, uSuit * mix(0.92, 1.05, nF.b) * (1.0 - 0.18 * rib) * mix(1.0, sAo, 0.6), sSuit);
+  // the trim (a little uniform's): a belt at the waist, a band round the collar, a row of buttons down the front
+  float belt = smoothstep(0.84, 0.88, vRest.y) * (1.0 - smoothstep(1.14, 1.18, vRest.y)) * (1.0 - armK);
+  float collar = uSuitTop * smoothstep(waist - 0.2, waist - 0.16, vRest.y) * (1.0 - armK);
+  float bt = step(0.0, vRest.z) * step(1.3, vRest.y) * (1.0 - step(waist - 0.3, vRest.y)), by = mod(vRest.y - 1.3, 0.48) - 0.24;
+  float button = uSuitTop * bt * (1.0 - smoothstep(0.05, 0.07, length(vec2(vRest.x, by))));
+  float trim = uTrim * (1.0 - uNappy) * max(max(belt, collar), button) * sSuit;
+  col = mix(col, uSuit * mix(0.92, 1.05, nF.b) * (1.0 - 0.18 * rib * (1.0 - uNappy)) * mix(1.0, sAo, 0.6), sSuit);
+  col = mix(col, uSuit2 * mix(0.9, 1.1, nF.b) * mix(1.0, sAo, 0.6), trim);
   sKeep = max(sKeep, sSuit);   // no skin sheen on the cloth
   diffuseColor.rgb = col;
   // the pores only where a pixel is small enough to hold them; further off they would only sparkle

@@ -46,14 +46,19 @@ export function faceUnits(state) {
   const f = state.face, k = Number.isFinite(state.faceK) ? clamp(state.faceK, 0, 1.5) : 1;   // (past 1: further than made, to half again)
   const units = typeof f === 'string' ? (Object.prototype.hasOwnProperty.call(EXPRESSIONS, f) ? EXPRESSIONS[f] : null) : f && typeof f === 'object' ? f : null;
   if (units) for (const u of Object.keys(units)) if (Object.prototype.hasOwnProperty.call(units, u)) add(u, Number(units[u]) * k);
-  // a baby's smile is the corners up and the mouth open (gums, not teeth): drawing back a baby's full little lips the way
-  // a grown face draws back its own folds them, so for the young (age -0.6 to -0.9 and below) those units give way to
-  // an open mouth
+  // A baby's smile is not a grown one made small. The cheeks round up into balls under the eyes and push the eyes into
+  // crescents, the skin stays smooth and the mouth opens wide and soft, the lips full (gums, not teeth). The units that
+  // draw the lips back or pull the corners hard fold a baby's full little face into pleats, so for the young (age -0.6
+  // to -0.9 and below) a smile is made again: the corners pulled gently, the mouth open, the lower lids up; the cheeks'
+  // volume comes from the face's own cheek shape (out.cheeks, base.js weights)
   const young = Math.max(0, -(Number.isFinite(state.age) ? state.age : 0)), b = young <= 0.6 ? 0 : young >= 0.9 ? 1 : ((young - 0.6) / 0.3) ** 2 * (3 - 2 * (young - 0.6) / 0.3);
+  out.cheeks = 0;
   if (b > 0) {
-    let pulled = 0;
-    for (const u of ['mouth-upward-retraction', 'mouth-depression-retraction', 'mouth-part-later', 'mouth-retraction']) if (out.has(u)) { pulled = Math.max(pulled, out.get(u)); out.set(u, out.get(u) * (1 - b)); }
-    if (pulled > 0) add('mouth-open', 0.38 * b * Math.min(1, pulled));
+    // (a smirk is not a smile: below a corner pull of 0.4 nothing changes)
+    const cp = out.get('mouth-corner-puller') || 0, smile = cp <= 0.4 ? 0 : cp >= 1.2 ? 1 : ((cp - 0.4) / 0.8) ** 2 * (3 - 2 * (cp - 0.4) / 0.8);
+    for (const u of ['mouth-upward-retraction', 'mouth-depression-retraction', 'mouth-part-later', 'mouth-elevation', 'nose-left-elevation', 'nose-right-elevation']) if (out.has(u)) { const v = out.get(u) * (1 - b); if (v > 0) out.set(u, v); else out.delete(u); }
+    if (smile > 0) out.set('mouth-corner-puller', cp * (1 - 0.6 * b * smile));
+    if (smile > 0) { add('mouth-open', 0.5 * b * smile); add('mouth-parling', 0.4 * b * smile); add('eye-left-slit', 0.55 * b * smile); add('eye-right-slit', 0.55 * b * smile); out.cheeks = 0.5 * b * smile; }
   }
   const g = gazeOf(state);
   for (const [s, side] of [['L', 'left'], ['R', 'right']]) {
