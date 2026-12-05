@@ -46,6 +46,15 @@ export function faceUnits(state) {
   const f = state.face, k = Number.isFinite(state.faceK) ? clamp(state.faceK, 0, 1.5) : 1;   // (past 1: further than made, to half again)
   const units = typeof f === 'string' ? (Object.prototype.hasOwnProperty.call(EXPRESSIONS, f) ? EXPRESSIONS[f] : null) : f && typeof f === 'object' ? f : null;
   if (units) for (const u of Object.keys(units)) if (Object.prototype.hasOwnProperty.call(units, u)) add(u, Number(units[u]) * k);
+  // a baby's smile is the corners up and the mouth open (gums, not teeth): drawing back a baby's full little lips the way
+  // a grown face draws back its own folds them, so for the young (age -0.6 to -0.9 and below) those units give way to
+  // an open mouth
+  const young = Math.max(0, -(Number.isFinite(state.age) ? state.age : 0)), b = young <= 0.6 ? 0 : young >= 0.9 ? 1 : ((young - 0.6) / 0.3) ** 2 * (3 - 2 * (young - 0.6) / 0.3);
+  if (b > 0) {
+    let pulled = 0;
+    for (const u of ['mouth-upward-retraction', 'mouth-depression-retraction', 'mouth-part-later', 'mouth-retraction']) if (out.has(u)) { pulled = Math.max(pulled, out.get(u)); out.set(u, out.get(u) * (1 - b)); }
+    if (pulled > 0) add('mouth-open', 0.38 * b * Math.min(1, pulled));
+  }
   const g = gazeOf(state);
   for (const [s, side] of [['L', 'left'], ['R', 'right']]) {
     const pitch = g[s][1];

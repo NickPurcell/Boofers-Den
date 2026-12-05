@@ -63,12 +63,15 @@ export function makeTeeth() {
   const gumMat = new THREE.MeshStandardMaterial({ color: 0x8a3a3c, roughness: 0.55 });
   const dark = new THREE.MeshBasicMaterial({ color: 0x140506 });
   const up = arch(true), lo = arch(false);
-  const upper = new THREE.Group(), lower = new THREE.Group();
+  const upper = new THREE.Group(), lower = new THREE.Group(), milk = new THREE.Group();
   upper.add(new THREE.Mesh(up.teeth, enamel), new THREE.Mesh(up.gum, gumMat)); lower.add(new THREE.Mesh(lo.teeth, enamel), new THREE.Mesh(lo.gum, gumMat));
+  // a baby's: the gums bare but for two small front teeth below (state.babyTeeth), in the lower arch's frame
+  { const t = merge([-1, 1].map((s) => roundedBox(0.3, 0.32, 0.18, 0.07).translate(s * 0.16, -0.16, 0))); milk.add(new THREE.Mesh(t, enamel), new THREE.Mesh(lo.gum.clone(), gumMat)); }
+  lower.add(milk);
   // the dark of the mouth: an ellipsoid filling the cavity behind the front teeth
   const cave = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), dark);
   group.add(upper, lower, cave);
-  for (const o of [upper, lower, cave]) o.traverse((m) => { if (m.isMesh) { m.castShadow = false; m.receiveShadow = true; } });
+  for (const o of [upper, lower, cave, milk]) o.traverse((m) => { if (m.isMesh) { m.castShadow = false; m.receiveShadow = true; } });
   let mid = null, seam = null;
   const M = new THREE.Matrix4(), X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), O = new THREE.Vector3();
   return {
@@ -91,13 +94,16 @@ export function makeTeeth() {
         }
         seam = up >= 0 && dn >= 0 ? [up, dn] : null;
       }
+      // a baby (base.js: age -0.75 and younger): no grown teeth; two milk teeth if asked for
+      const baby = (fig.state.age ?? 0) < -0.75;
+      upper.visible = !baby; for (const m of lower.children) if (m !== milk) m.visible = !baby; milk.visible = baby && !!fig.state.babyTeeth;
       const F = fig.headFrame(), at = (i) => new THREE.Vector3(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]);
       // the head's own axes: across from the eyes, and the figure's up and forward made square to it (the head frame's own
       // up points at the crown, which leans back)
       X.fromArray(F.x); Z.set(0, 0, 1).addScaledVector(X, -X.z).normalize(); Y.crossVectors(Z, X);
       const ml = at(L.mouthL), mr = at(L.mouthR), front = at(mid), k = F.scale / 0.0626;   // sized to the head by the eyes' spacing
       // the corners as the face had them before the expression (the arch is sized to the mouth, not to a grin's stretch)
-      const units = faceUnits(fig.state), rest = (i) => { const v = at(i); for (const [u, w] of units) { const t = B.targets.get('xp-' + u); if (!t) continue; const j = t.idx.indexOf(i); if (j >= 0) v.addScaledVector(new THREE.Vector3(t.d[j * 3], t.d[j * 3 + 1], t.d[j * 3 + 2]), -w * 0.1); } return v; };
+      const units = faceUnits(fig.state), rest = (i) => { const v = at(i); for (const [u, w] of units) { const t = B.targets.get('xp-' + u); if (!t) continue; const j = t.idx.indexOf(i); if (j >= 0) v.addScaledVector(new THREE.Vector3(t.d[j * 3], t.d[j * 3 + 1], t.d[j * 3 + 2]), -w * 0.1 * (fig.faceLocal ? fig.faceLocal[i] : 1)); } return v; };
       const ml0 = rest(L.mouthL), mr0 = rest(L.mouthR), f0 = rest(mid), c0 = rest(L.chin), c1 = at(L.chin);
       // shown only once the lips part: at rest the base's lips stand a hair apart, and teeth there would read as a pale
       // line in the seam of a closed mouth

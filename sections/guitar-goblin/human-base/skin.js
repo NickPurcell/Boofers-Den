@@ -88,6 +88,7 @@ export function skinMaterial(B, o = {}) {
     uSuitTop: { value: 0 }, uSuitArms: { value: 0 }, uSuitLegs: { value: 0 },
     uJoints: { value: (() => { const J = (n) => { const l = B.info.joints[n], c = [0, 0, 0]; for (const i of l) for (let k = 0; k < 3; k++) c[k] += R[i * 3 + k] / l.length; return c; }; return new THREE.Vector4(Math.abs(J('l-elbow')[0]), Math.abs(J('l-hand')[0]), J('l-ankle')[1] + 0.25, J('neck')[1] - 0.55); })() },
     uBrow: { value: new THREE.Color(0x231a16) }, uBrowAmt: { value: 0.85 },
+    uYouth: { value: 0 },   // 0 grown, 1 a baby (base.js sets it from the age): a baby's brows are a faint down
     uBrowX: { value: new THREE.Vector2(bi.x, bo.x) }, uBrowY: { value: new THREE.Vector3(ey + 0.25 * d, ey + 0.33 * d, ey + 0.24 * d) }, uBrowT: { value: new THREE.Vector2(0.075 * d, 0.032 * d) },
     uFaceZ: { value: B.marks.ez - 0.75 * d },
     // the face, for painted light and shade: one eye's centre (|x|, y, z) and the eye spacing, in the base's frame
@@ -149,7 +150,7 @@ export function skinMaterial(B, o = {}) {
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLip = aLip; vOP = position; vON = normal; vRest = aRest; vCav = aCav; vMark = aMark; vArm = aArm;');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `uniform vec3 uSkin; uniform vec3 uLip; uniform sampler2D uNoise; uniform float uWrap; uniform vec3 uScatter; uniform vec3 uCrease; uniform vec3 uHiTint; uniform vec3 uShadeDark; uniform vec3 uSuit; uniform float uSuitOn; uniform float uCav;
-uniform vec3 uBrow; uniform float uBrowAmt; uniform vec2 uBrowX; uniform vec3 uBrowY; uniform vec2 uBrowT; uniform float uFaceZ; uniform vec3 uEyeC; uniform float uD; uniform float uPaint; uniform float uSocket; uniform float uBone; varying vec2 vMark; uniform float uSuitTop; uniform float uSuitArms; uniform float uSuitLegs; uniform vec4 uJoints; varying vec2 vArm; uniform sampler2D uMarkTex; uniform sampler2D uMarkDepth; uniform vec4 uMarkBox; uniform float uMarkZ;
+uniform vec3 uBrow; uniform float uBrowAmt; uniform float uYouth; uniform vec2 uBrowX; uniform vec3 uBrowY; uniform vec2 uBrowT; uniform float uFaceZ; uniform vec3 uEyeC; uniform float uD; uniform float uPaint; uniform float uSocket; uniform float uBone; varying vec2 vMark; uniform float uSuitTop; uniform float uSuitArms; uniform float uSuitLegs; uniform vec4 uJoints; varying vec2 vArm; uniform sampler2D uMarkTex; uniform sampler2D uMarkDepth; uniform vec4 uMarkBox; uniform float uMarkZ;
 varying float vLip; varying vec3 vOP; varying vec3 vON; varying vec3 vRest; varying vec2 vCav; float sHeight; float sSuit; float sAo; float sKeep;   // sKeep: how much is paint or lip, kept from the lifts and the sheen
 vec4 tri(vec3 p, vec3 bw, float s) { return texture2D(uNoise, p.zy * s) * bw.x + texture2D(uNoise, p.xz * s) * bw.y + texture2D(uNoise, p.xy * s) * bw.z; }
 #include <common>`)
@@ -183,7 +184,7 @@ vec4 tri(vec3 p, vec3 bw, float s) { return texture2D(uNoise, p.zy * s) * bw.x +
     float yc = mix(mix(uBrowY.x, uBrowY.y, clamp(t * 1.6, 0.0, 1.0)), uBrowY.z, smoothstep(0.62, 1.0, t)), th = mix(uBrowT.x, uBrowT.y, clamp(t, 0.0, 1.0));
     float band = (1.0 - smoothstep(th * 0.55, th, abs(vRest.y - yc))) * smoothstep(-0.06, 0.04, t) * (1.0 - smoothstep(0.94, 1.04, t)) * step(uFaceZ, vRest.z);
     float hairs = texture2D(uNoise, vec2(ax * 7.0 + (vRest.y - yc) * mix(2.5, 0.6, t) * 7.0, (vRest.y - yc) * 1.2)).a;
-    col = mix(col, uBrow * mix(0.8, 1.2, nF.r), band * smoothstep(0.25, 0.65, hairs + 0.25 * (1.0 - t)) * uBrowAmt); }
+    col = mix(col, uBrow * mix(0.8, 1.2, nF.r), band * smoothstep(0.25, 0.65, hairs + 0.25 * (1.0 - t)) * uBrowAmt * (1.0 - 0.8 * smoothstep(0.5, 1.0, uYouth))); }
   // light and shade from the form: creases and hollows darken (a touch warmer, where blood shows), proud forms lift
   float cf = vCav.x * 9.0, cb = vCav.y * 16.0;
   sAo = 1.0 - uCav * (0.14 * smoothstep(0.2, 1.6, cb) + 0.28 * smoothstep(0.1, 1.0, cf));
