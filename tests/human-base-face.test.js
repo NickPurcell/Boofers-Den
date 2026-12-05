@@ -50,3 +50,19 @@ test("the expression units move only the head and the neck", async () => {
   const notice = readFileSync(join(HB, "data", "NOTICE.md"), "utf8");
   assert.ok(notice.includes("targets/expression/units/"), "the NOTICE names the expression units");
 });
+
+test("the young: the data carries a baby and a child of each gender, the NOTICE names them, and a baby smiles with its mouth open", async () => {
+  const F = await import(join(HB, "face.js")), info = JSON.parse(readFileSync(join(HB, "data", "mesh.json"), "utf8"));
+  for (const g of ["female", "male"]) for (const a of ["baby", "child"]) assert.ok(info.targets[`${g}-${a}`], `${g}-${a}`);
+  assert.ok(readFileSync(join(HB, "data", "NOTICE.md"), "utf8").includes("{baby,child}.target"));
+  const grown = F.faceUnits({ face: "grin" }), baby = F.faceUnits({ face: "grin", age: -1 });
+  assert.ok(grown.get("mouth-upward-retraction") > 0.5 && !(baby.get("mouth-upward-retraction") > 0.01), "a baby's lips are not drawn back");
+  assert.ok(baby.get("mouth-open") > 0.2 && baby.get("mouth-corner-puller") < grown.get("mouth-corner-puller") && baby.get("eye-left-slit") > 0.3 && baby.cheeks > 0.3, "a baby's smile: the mouth open, the corners gentle, crescent eyes, cheeks up");
+  assert.deepEqual([...F.faceUnits({ face: "glare", age: -1 })], [...F.faceUnits({ face: "glare" })], "a frown is the same at any age");
+});
+
+test("a grown face's expressions are moved in full, whatever its build; only a young face's are scaled (base.js)", () => {
+  const src = readFileSync(join(HB, "base.js"), "utf8");
+  assert.match(src, /sc\[v\] = was > 0 && young \?/, "the per-point scale applies only below age 0");
+  assert.match(src, /const young = \(Number\.isFinite\(this\.state\.age\) \? this\.state\.age : 0\) < 0/);
+});

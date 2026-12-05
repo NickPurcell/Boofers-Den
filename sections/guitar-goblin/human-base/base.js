@@ -59,16 +59,22 @@ export const DEFAULTS = Object.fromEntries(ALL.map((s) => [s[0], s[4]]));
 
 // muscle and weight each run min .. average .. max; a value between two gives each its share
 const thirds = (v) => (v < 0.5 ? [['min', 1 - v * 2], ['average', v * 2]] : [['average', 2 - v * 2], ['max', v * 2 - 1]]);
+// age: 0 a young adult, up to 0.9 old; below 0 younger: -0.5 a child of about eleven, -1 a baby of about one (-0.9 about three).
+// Each age is MakeHuman's own shape for it, blended with its neighbours; the adult muscle, weight and height shapes
+// fade out toward the baby (a baby's build is its own).
 function weights(s, extra) {
   const W = new Map(), add = (n, w) => { if (n && Math.abs(w) > 1e-4) W.set(n, (W.get(n) || 0) + w); };
+  const age = Math.max(-1, Math.min(0.9, Number.isFinite(s.age) ? s.age : 0)), young = Math.max(0, -age), adult = 1 - young;
   for (const [g, gw] of [['female', 1 - s.gender], ['male', s.gender]]) {
-    add(`${g}-young`, gw * (1 - s.age)); add(`${g}-old`, gw * s.age);
-    for (const [m, mw] of thirds(s.muscle)) for (const [w, ww] of thirds(s.weight)) if (!(m === 'average' && w === 'average')) add(`${g}-${m}muscle-${w}weight`, gw * mw * ww);
-    add(`${g}-${s.height < 0 ? 'min' : 'max'}height`, gw * Math.abs(s.height) * 0.5);
+    if (age >= 0) { add(`${g}-young`, gw * (1 - age)); add(`${g}-old`, gw * age); }
+    else if (young <= 0.5) { add(`${g}-young`, gw * (1 - young / 0.5)); add(`${g}-child`, gw * (young / 0.5)); }
+    else { add(`${g}-child`, gw * (1 - (young - 0.5) / 0.5)); add(`${g}-baby`, gw * ((young - 0.5) / 0.5)); }
+    for (const [m, mw] of thirds(s.muscle)) for (const [w, ww] of thirds(s.weight)) if (!(m === 'average' && w === 'average')) add(`${g}-${m}muscle-${w}weight`, gw * mw * ww * adult);
+    add(`${g}-${s.height < 0 ? 'min' : 'max'}height`, gw * Math.abs(s.height) * 0.5 * adult);
   }
   for (const [k, , , , , lo, hi] of ALL) if (hi) { const v = s[k] ?? 0; add(v < 0 ? lo : hi, Math.abs(v)); }
   for (const [k] of extra) add(k, s[k] ?? 0);
-  for (const [u, w] of faceUnits(s)) add('xp-' + u, w);   // the expression's units (face.js)
+  const cheeks = faceUnits(s).cheeks || 0; if (cheeks > 0) add('cheeks-incr', cheeks);   // a baby's smiling cheeks (face.js)
   return W;
 }
 
@@ -188,16 +194,27 @@ class Figure extends THREE.Group {
   update() {
     const t0 = performance.now(), B = this.B, w = this.work, N = B.N, tm = (this.timing = {}), lap = (k) => { const t = performance.now(); tm[k] = Math.round((t - (lap.t ?? t0)) * 10) / 10; lap.t = t; };
     w.set(B.rest);
-    for (const [name, wt] of weights(this.state, this.extra)) {
-      const tg = B.targets.get(name) || this.extra.get(name); if (!tg) continue;
-      const { d, idx } = tg;
-      for (let k = 0; k < idx.length; k++) { const i = idx[k] * 3, j = k * 3; w[i] += wt * d[j]; w[i + 1] += wt * d[j + 1]; w[i + 2] += wt * d[j + 2]; }
-    }
+    { const yu = this.skin.userData.u.uYouth; if (yu) yu.value = Math.max(0, Math.min(1, -(Number.isFinite(this.state.age) ? this.state.age : 0))); }
+    const morph = (tg, wt) => { const { d, idx } = tg; for (let k = 0; k < idx.length; k++) { const i = idx[k] * 3, j = k * 3; w[i] += wt * d[j]; w[i + 1] += wt * d[j + 1]; w[i + 2] += wt * d[j + 2]; } };
+    for (const [name, wt] of weights(this.state, this.extra)) { const tg = B.targets.get(name) || this.extra.get(name); if (tg) morph(tg, wt); }
+    // the expression's units (face.js), made on a grown face: on a young one (age below 0: a child's, a baby's) each
+    // point moves by as much less as the face round it is smaller than at rest (the lengths of its own edges), so a small
+    // mouth makes a small smile rather than tearing. A grown face, whatever its build, is moved in full, as it always was
+    { const units = faceUnits(this.state);
+      if (units.size) {
+        const young = (Number.isFinite(this.state.age) ? this.state.age : 0) < 0, T = B.T, R = B.rest, sc = (this.faceLocal ||= new Float32Array(B.N)), touched = (B._xpIdx ||= (() => { const h = new Set(); for (const [n, t] of B.targets) if (n.startsWith('xp-')) for (const i of t.idx) h.add(i); return Uint32Array.from(h); })());
+        for (const v of touched) {
+          let now = 0, was = 0;
+          for (let k = T.veo[v]; k < T.veo[v + 1]; k++) { const e = T.ve[k], a = T.EV[e * 2] * 3, b = T.EV[e * 2 + 1] * 3; now += Math.hypot(w[a] - w[b], w[a + 1] - w[b + 1], w[a + 2] - w[b + 2]); was += Math.hypot(R[a] - R[b], R[a + 1] - R[b + 1], R[a + 2] - R[b + 2]); }
+          sc[v] = was > 0 && young ? Math.min(1, now / was / 0.9) : 1;
+        }
+        for (const [u, wt] of units) { const tg = B.targets.get('xp-' + u); if (!tg) continue; const { d, idx } = tg; for (let k = 0; k < idx.length; k++) { const i = idx[k] * 3, j = k * 3, f = wt * sc[idx[k]]; w[i] += f * d[j]; w[i + 1] += f * d[j + 1]; w[i + 2] += f * d[j + 2]; } }
+      } }
     this.eyesWide(w); this.lidsClear(w);
     lap('morphs');
     // the cloth under the undersuit and the arms' pose depend only on the body: when only a face or head slider has
     // moved, the covered and posed vertices are where they were, so their last result is reused
-    const cov = this.skin.userData.cover || {}, bodyKey = JSON.stringify([...Object.entries(this.state).filter(([k]) => !FACE_KEYS.has(k)), cov.on, cov.torso, cov.arms, cov.legs]);
+    const cov = this.skin.userData.cover || {}, bodyKey = JSON.stringify([...Object.entries(this.state).filter(([k]) => !FACE_KEYS.has(k)), cov.on, cov.torso, cov.arms, cov.legs, cov.nappy]);
     const keep = (this._keep ||= { key: null, idx: null, pos: null });
     if (keep.key === bodyKey && keep.idx) { const { idx, pos } = keep; for (let j = 0; j < idx.length; j++) { const i = idx[j] * 3; w[i] = pos[j * 3]; w[i + 1] = pos[j * 3 + 1]; w[i + 2] = pos[j * 3 + 2]; } lap('cloth'); lap('pose'); }
     else {
@@ -229,6 +246,11 @@ class Figure extends THREE.Group {
     this.dispatchEvent({ type: 'shaped' }); lap('listeners');
     return this;
   }
+  // how far apart the eyes' centres are, in positions w (decimetres)
+  eyeSpan(w) {
+    const c = ['l', 'r'].map((k) => { const l = this.B.info.eyes[k], p = [0, 0, 0]; for (const i of l) for (let q = 0; q < 3; q++) p[q] += w[i * 3 + q] / l.length; return p; });
+    return Math.hypot(c[0][0] - c[1][0], c[0][1] - c[1][1], c[0][2] - c[1][2]);
+  }
   // Eyes held wide whatever the rest of the face does (state.eyesWide 0..1): a grin bunches the cheeks up into the lower
   // lids and narrows the eyes; this takes the mouth's and the nose's units back off the lower lids and the skin just
   // under them, so the cheeks stay bunched below while the eyes stay open.
@@ -246,7 +268,7 @@ class Figure extends THREE.Group {
       for (let j = 0; j < idx.length; j++) {
         const i = idx[j], x = B.rest[i * 3], y = B.rest[i * 3 + 1], z = B.rest[i * 3 + 2]; let f = 0;
         for (const { c, r } of eyes) { const dd = Math.hypot(x - c[0], y - c[1], z - c[2]) / r, below = y < c[1] + 0.3 * r ? 1 : 0; f = Math.max(f, below * Math.min(1, Math.max(0, (1.9 - dd) / 0.8))); }
-        if (f > 0) { const a = k * f * wt; w[i * 3] -= a * d[j * 3]; w[i * 3 + 1] -= a * d[j * 3 + 1]; w[i * 3 + 2] -= a * d[j * 3 + 2]; }
+        if (f > 0) { const a = k * f * wt * (this.faceLocal ? this.faceLocal[i] : 1); w[i * 3] -= a * d[j * 3]; w[i * 3 + 1] -= a * d[j * 3 + 1]; w[i * 3 + 2] -= a * d[j * 3 + 2]; }
       }
     }
     // and the lids drawn apart: the upper along its own opening unit, the lower pulled down a little round the eye
@@ -288,7 +310,7 @@ class Figure extends THREE.Group {
   clothe(w) {
     const B = this.B, T = B.T, cov = this.skin.userData.cover || {}, N = B.N, R = B.rest, J = this.skin.userData.u.uJoints.value;
     if (!cov.on) return;
-    const mask = (this._mask ||= new Float32Array(N)), key = `${cov.torso}|${cov.arms}|${cov.legs}`;
+    const mask = (this._mask ||= new Float32Array(N)), key = `${cov.torso}|${cov.arms}|${cov.legs}|${cov.nappy}`;
     if (this._maskKey !== key) {
       this._maskKey = key;
       const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -299,6 +321,7 @@ class Figure extends THREE.Group {
         let m = ss(hem - 0.1, hem + 0.1, y) * (1 - ss(top - 0.1, top + 0.1, y)) * (1 - ss(0.25, 0.6, arm));
         if (cov.torso) m = Math.max(m, ss(top - 0.15, top, y) * (1 - ss(J.w - 0.1, J.w + 0.05, y)) * (1 - ss(1.6, 1.78, x)) * (1 - ss(0.5, 0.7, arm)));
         if (cov.arms > 0) { const end = cov.arms >= 0.75 ? J.y - 0.25 : J.x + 0.2; m = Math.max(m, ss(0.25, 0.6, arm) * (1 - ss(end - 0.1, end + 0.05, x))); }
+        if (cov.nappy) { const nHem = -0.95 + 0.6 * ss(0.4, 1.6, x), nTop = 0.86 - 0.1 * ss(0, 1.2, x); m = ss(nHem - 0.03, nHem + 0.03, y) * (1 - ss(nTop - 0.03, nTop + 0.03, y)) * (1 - ss(0.25, 0.6, arm)); }   // (skin.js: the nappy)
         mask[i] = m;
       }
       // reach: only vertices with some cover are worked; collect them once
@@ -336,7 +359,8 @@ class Figure extends THREE.Group {
     for (const v of list) { const a = mask[v] * out[v]; w[v * 3] += sn[v * 3] * a; w[v * 3 + 1] += sn[v * 3 + 1] * a; w[v * 3 + 2] += sn[v * 3 + 2] * a; }
     }
     const n = quadNormals(w, B.quads, N, this.n0);
-    for (const v of list) { const a = 0.012 * mask[v]; w[v * 3] += n[v * 3] * a; w[v * 3 + 1] += n[v * 3 + 1] * a; w[v * 3 + 2] += n[v * 3 + 2] * a; }   // about 1 mm proud
+    const proud = cov.nappy ? 0.07 : 0.012;   // about 1 mm proud; a nappy, padded, well out
+    for (const v of list) { const a = proud * mask[v]; w[v * 3] += n[v * 3] * a; w[v * 3 + 1] += n[v * 3 + 1] * a; w[v * 3 + 2] += n[v * 3 + 2] * a; }
   }
   // Lower the arms from the base's A-pose: our own skinning on the CC0 skeleton weights (data/skin.bin says how much of
   // each vertex follows the upper arm, the forearm, the fingers and the thumb). The upper arm swings down about the

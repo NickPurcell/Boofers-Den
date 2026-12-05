@@ -227,6 +227,14 @@ if os.path.isdir(os.path.join(DATA, 'expr')):
         return d
     for u in EXPR: T['xp-' + u] = combine([(1 / 3, read_unit(r, u)) for r in ('african', 'asian', 'caucasian')])
 
+# ---------------- the young: a baby (about a year) and a child (about eleven), each gender ----------------
+# MakeHuman's macrodetails/<ethnic>-<gender>-{baby,child}.target, the three ethnic shapes averaged as for the adults
+# above, named '<gender>-baby' and '<gender>-child'. Packed after everything else, so nothing earlier moves.
+if all(os.path.exists(os.path.join(DATA, 'targets', f'{r}-{g}-{a}.target')) for r in ('african', 'asian', 'caucasian') for g in ('female', 'male') for a in ('baby', 'child')):
+    for g in ('female', 'male'):
+        for a in ('baby', 'child'):
+            T[f'{g}-{a}'] = combine([(1 / 3, read_target(f'{r}-{g}-{a}')) for r in ('african', 'asian', 'caucasian')])
+
 # ---------------- pack: per target, int16 deltas (one scale each) then uint16 vertex numbers ----------------
 blob = bytearray(); meta = {}
 for name, d in T.items():

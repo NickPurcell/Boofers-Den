@@ -11,7 +11,8 @@
   `eyes/`; 34 expression units under `targets/expression/units/` (each in its `african/`, `asian/` and `caucasian/`
   version: a brow down or up, a lid closing, narrowing or opening wide, the mouth's corners pulled, the lips drawn back,
   pressed or parted, the mouth opened, the nose wrinkled, the neck tensed; each file's own header reads "This asset was
-  explicitly released as CC0 in september 2020"); and the skeleton weights `makehuman/data/rigs/default_weights.mhw` (its own header: "license": "CC0"), from
+  explicitly released as CC0 in september 2020"); the 12 young shapes `macrodetails/<ethnic>-<gender>-{baby,child}.target`
+  (each with the same header), for figures younger than a young adult; and the skeleton weights `makehuman/data/rigs/default_weights.mhw` (its own header: "license": "CC0"), from
   which `skin.bin` keeps, per vertex, how much follows the upper arm, the forearm, the fingers and the thumb; and the
   skeleton `makehuman/data/rigs/default.mhskel` (its own header: "license": "CC0"), of which 38 bones are kept
   (`mesh.json`'s `skeleton`: each bone's parent and the vertices that place its joints), with `bones.bin` holding, per
@@ -29,7 +30,8 @@ body's vertices away in for a coarser figure (the one drawn on the table).
 What was done to them:
 - Only the `body` group of the base mesh is kept (all quads), with the two eye helper spheres (used to place our own
   eyes), 33 of the joint helper cubes (used as landmarks) and the joint vertices the kept bones name.
-- The three ethnic gender-and-age shapes are averaged in equal parts.
+- The three ethnic gender-and-age shapes are averaged in equal parts (the baby and child ones too, packed after
+  everything else, as `<gender>-baby` and `<gender>-child`).
 - Left and right halves of a target are summed into one (except the expression units, whose left and right are kept
   apart, and whose three ethnic versions are averaged in equal parts; they are packed last, as `xp-` + their own name).
 - Every target is stored as 16-bit offsets with one scale each.

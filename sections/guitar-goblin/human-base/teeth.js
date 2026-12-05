@@ -63,12 +63,16 @@ export function makeTeeth() {
   const gumMat = new THREE.MeshStandardMaterial({ color: 0x8a3a3c, roughness: 0.55 });
   const dark = new THREE.MeshBasicMaterial({ color: 0x140506 });
   const up = arch(true), lo = arch(false);
-  const upper = new THREE.Group(), lower = new THREE.Group();
+  const upper = new THREE.Group(), lower = new THREE.Group(), milk = new THREE.Group();
   upper.add(new THREE.Mesh(up.teeth, enamel), new THREE.Mesh(up.gum, gumMat)); lower.add(new THREE.Mesh(lo.teeth, enamel), new THREE.Mesh(lo.gum, gumMat));
+  // a baby's: the gums bare but for two small front teeth (state.babyTeeth), set on the lower arch's frame where an open
+  // little mouth shows them
+  { const t = merge([-1, 1].map((s) => roundedBox(0.42, 0.42, 0.2, 0.08).translate(s * 0.22, 0.12, 0.08))); milk.add(new THREE.Mesh(t, enamel)); }
+  lower.add(milk);
   // the dark of the mouth: an ellipsoid filling the cavity behind the front teeth
   const cave = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), dark);
   group.add(upper, lower, cave);
-  for (const o of [upper, lower, cave]) o.traverse((m) => { if (m.isMesh) { m.castShadow = false; m.receiveShadow = true; } });
+  for (const o of [upper, lower, cave, milk]) o.traverse((m) => { if (m.isMesh) { m.castShadow = false; m.receiveShadow = true; } });
   let mid = null, seam = null;
   const M = new THREE.Matrix4(), X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), O = new THREE.Vector3();
   return {
@@ -91,13 +95,16 @@ export function makeTeeth() {
         }
         seam = up >= 0 && dn >= 0 ? [up, dn] : null;
       }
+      // a baby (base.js: age -0.75 and younger): no grown teeth; two milk teeth if asked for
+      const baby = (fig.state.age ?? 0) < -0.75;
+      for (const m of [...upper.children, ...lower.children]) if (m !== milk) m.visible = !baby; milk.visible = baby && !!fig.state.babyTeeth;
       const F = fig.headFrame(), at = (i) => new THREE.Vector3(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]);
       // the head's own axes: across from the eyes, and the figure's up and forward made square to it (the head frame's own
       // up points at the crown, which leans back)
       X.fromArray(F.x); Z.set(0, 0, 1).addScaledVector(X, -X.z).normalize(); Y.crossVectors(Z, X);
       const ml = at(L.mouthL), mr = at(L.mouthR), front = at(mid), k = F.scale / 0.0626;   // sized to the head by the eyes' spacing
       // the corners as the face had them before the expression (the arch is sized to the mouth, not to a grin's stretch)
-      const units = faceUnits(fig.state), rest = (i) => { const v = at(i); for (const [u, w] of units) { const t = B.targets.get('xp-' + u); if (!t) continue; const j = t.idx.indexOf(i); if (j >= 0) v.addScaledVector(new THREE.Vector3(t.d[j * 3], t.d[j * 3 + 1], t.d[j * 3 + 2]), -w * 0.1); } return v; };
+      const units = faceUnits(fig.state), rest = (i) => { const v = at(i); for (const [u, w] of units) { const t = B.targets.get('xp-' + u); if (!t) continue; const j = t.idx.indexOf(i); if (j >= 0) v.addScaledVector(new THREE.Vector3(t.d[j * 3], t.d[j * 3 + 1], t.d[j * 3 + 2]), -w * 0.1 * (fig.faceLocal ? fig.faceLocal[i] : 1)); } return v; };
       const ml0 = rest(L.mouthL), mr0 = rest(L.mouthR), f0 = rest(mid), c0 = rest(L.chin), c1 = at(L.chin);
       // shown only once the lips part: at rest the base's lips stand a hair apart, and teeth there would read as a pale
       // line in the seam of a closed mouth
@@ -117,7 +124,7 @@ export function makeTeeth() {
       M.makeBasis(X.clone().multiplyScalar(a), Y.clone().applyAxisAngle(X, tip).multiplyScalar(a), Z.clone().applyAxisAngle(X, tip).multiplyScalar(a)).setPosition(lo0);
       lower.matrix.copy(M); lower.matrixAutoUpdate = false; lower.matrixWorldNeedsUpdate = true;
       // the cave: behind the front teeth, as wide as the arch, as tall as the mouth can open
-      const cc = origin.clone().addScaledVector(Z, -a * 1.3).addScaledVector(Y, dy * 0.45);   // (its front well behind the front teeth)
+      const cc = origin.clone().addScaledVector(Z, -a * 1.6 + dz * 0.6).addScaledVector(Y, dy * 0.45);   // (its front well behind the front teeth, upper and lower)
       cave.position.copy(cc); cave.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, Y, Z)); cave.scale.set(a * 1.05, Math.max(0.006 * k, a * 0.42 - dy * 0.5), a * 1.0);
     },
   };
