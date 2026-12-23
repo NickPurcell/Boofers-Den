@@ -8,6 +8,8 @@
 window.FIREPLACES = [
   { id: 'clay', name: 'Clay', seconds: 120, keys: [0, 40, 80], focus: 82, cracks: [65.7], poster: 'media/clay.jpg',
     video: [{ src: 'media/clay.h264.mp4', type: 'video/mp4; codecs="avc1.640029"' }] },
+  { id: 'plush', name: 'Plush', seconds: 40, keys: [0], focus: 77.7, cracks: [], poster: 'media/plush.jpg',
+    video: [{ src: 'media/plush.h264.mp4', type: 'video/mp4; codecs="avc1.640029"' }] },
   { id: 'voxel', name: 'Voxel', seconds: 120, keys: [0, 40, 80], focus: 66.7, cracks: [70.4], poster: 'media/voxel.jpg',
     video: [{ src: 'media/voxel.h264.mp4', type: 'video/mp4; codecs="avc1.640029"' }] },
   { id: 'pixel', name: 'Pixel', seconds: 112, keys: [0, 40, 80], focus: 69, cracks: [103.4], poster: 'media/pixel.png',
