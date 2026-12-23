@@ -130,11 +130,11 @@
   }
   function note(file) { stage.setAttribute('data-loop', fire.kind); stage.setAttribute('data-file', file.src); }
 
-  function pick(p) {
+  function pick(p, chosen) {                                          // only a fire somebody chose is remembered: the first in the list stays the default for everyone else
     if (p === place) return;
     var mine = ++turn, had = place, img = new Image(); place = p;
     Array.prototype.forEach.call(group.children, function (b) { b.setAttribute('aria-pressed', b.value === p.id ? 'true' : 'false'); });
-    try { localStorage.setItem('fireplace', p.id); history.replaceState(null, '', '#' + p.id); } catch (e) { /* private window: it just won't remember */ }
+    if (chosen) try { localStorage.setItem('fireplace-choice', p.id); history.replaceState(null, '', '#' + p.id); } catch (e) { /* private window: it just won't remember */ }
     say(''); light.hidden = true; if (had) frame.classList.add('dark');
     var ready = new Promise(function (ok) { img.onload = img.onerror = ok; img.src = p.poster; });
     Promise.all([ready, new Promise(function (ok) { setTimeout(ok, had ? 360 : 0); })]).then(function () {
@@ -210,7 +210,7 @@
     if (k === 'Escape') { clearTimeout(away); over = false; hide(); return; }
     if (k === 'f' && !fullBtn.hidden) { full(); return; }
     if (k === 's' || k === 'm') { sound(!sounding); show(); return; }
-    if (k >= '1' && k <= '9' && PLACES[k - 1]) { pick(PLACES[k - 1]); show(); return; }
+    if (k >= '1' && k <= '9' && PLACES[k - 1]) { pick(PLACES[k - 1], true); show(); return; }
     if (step || k === 'Tab' || k === 'Enter' || k === ' ') {             // a television remote is only arrows and OK
       var b = row(), i = b.indexOf(document.activeElement), was_ = hidden(); show(6000);
       if (!light.hidden && i < 0) { light.focus(); if (step) e.preventDefault(); return; }
@@ -220,9 +220,9 @@
 
   /* ---------- begin ---------- */
   controls.classList.toggle('many', PLACES.length > 3);
-  PLACES.forEach(function (p) { var b = document.createElement('button'); b.type = 'button'; b.value = p.id; b.textContent = p.name; b.addEventListener('click', function () { pick(p); }); group.appendChild(b); });
+  PLACES.forEach(function (p) { var b = document.createElement('button'); b.type = 'button'; b.value = p.id; b.textContent = p.name; b.addEventListener('click', function () { pick(p, true); }); group.appendChild(b); });
   soundBtn.addEventListener('click', function () { sound(!sounding); }); fullBtn.addEventListener('click', full); light.addEventListener('click', play);
-  var want = location.hash.slice(1); if (!want) try { want = localStorage.getItem('fireplace'); } catch (e) { /* no memory, no matter */ }
+  var want = location.hash.slice(1); if (!want) try { want = localStorage.getItem('fireplace-choice'); } catch (e) { /* no memory, no matter */ }
   pick(PLACES.filter(function (p) { return p.id === want; })[0] || PLACES[0]); show(5000);
-  window.addEventListener('hashchange', function () { var p = PLACES.filter(function (q) { return q.id === location.hash.slice(1); })[0]; if (p) pick(p); });
+  window.addEventListener('hashchange', function () { var p = PLACES.filter(function (q) { return q.id === location.hash.slice(1); })[0]; if (p) pick(p, true); });
 })();
