@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#000000" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Fireplace" />
+  <title>Fireplace</title>
+  <meta name="description" content="A fire that never goes out. Pick a fireplace, go full screen and leave it burning." />
+  <meta property="og:title" content="Fireplace" />
+  <meta property="og:description" content="A fire that never goes out, with Clawd beside it. Full screen, three rooms, and a crackle you can switch on." />
+  <meta property="og:image" content="https://boofers-den.vercel.app/sections/guitar-goblin/fireplace/media/card.jpg" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="stylesheet" href="fireplace.css" />
+</head>
+<body>
+  <h1 class="unseen">Fireplace</h1>
+
+  <main class="stage" id="stage">
+    <div class="frame" id="frame">
+      <video id="fire" muted playsinline disablepictureinpicture disableremoteplayback aria-hidden="true"></video>
+      <img id="still" alt="" />
+    </div>
+    <button type="button" class="light" id="light" hidden>Light the fire</button>
+    <p class="word" id="word" role="status"></p>
+  </main>
+
+  <div class="controls" id="controls">
+    <a class="btn back" href="../" aria-label="Back to Guitar Goblin">&larr;</a>
+    <div class="bar">
+      <div class="styles" id="styles" role="group" aria-label="Fireplace"></div>
+      <button type="button" class="btn" id="sound" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path class="solid" d="M3 9.5v5h3.6L12 19V5L6.600 9.500z"/><path class="on" d="M15.500 8.800a4.500 4.500 0 0 1 0 6.400M18.200 6.200a8.200 8.200 0 0 1 0 11.600"/><path class="off" d="M15.800 9.600l4.800 4.800M20.600 9.600l-4.800 4.800"/></svg><span>Sound</span>
+      </button>
+      <button type="button" class="btn" id="full" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path class="off" d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/><path class="on" d="M4 9h5V4M20 9h-5V4M4 15h5v5M20 15h-5v5"/></svg><span>Full screen</span>
+      </button>
+    </div>
+  </div>
+
+  <noscript><p class="word shown">This fire needs JavaScript to burn.</p></noscript>
+  <script src="styles.js"></script>
+  <script src="sound.js"></script>
+  <script src="fireplace.js"></script>
+</body>
+</html>

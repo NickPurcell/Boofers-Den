@@ -1,0 +1,74 @@
+/* Everything is black but the fire. The controls take their colour from the hearth and get out of the way. */
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #000; color: #f3e3cf; overflow: hidden; font-family: ui-rounded, "SF Pro Rounded", "Nunito", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.stage { position: fixed; top: 0; right: 0; bottom: 0; left: 0; }
+.stage.idle { cursor: none; }
+.frame { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+.frame video, .frame img { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: contain; }
+.frame img { opacity: 1; transition: opacity .7s ease; pointer-events: none; }
+.frame img.gone { opacity: 0; }
+.frame.dark video, .frame.dark img { opacity: 0; transition: opacity .35s ease; }
+
+/* A tall phone: the middle square, fire and all, fading into the black above and below. */
+@media (max-aspect-ratio: 4/5) {
+  .frame { top: 50%; height: 100vw; margin-top: -54vw; }
+  .frame video, .frame img { object-fit: cover; object-position: var(--focus, 50%) 50%; }
+  .frame::before, .frame::after { content: ""; position: absolute; left: 0; right: 0; height: 9vw; z-index: 1; pointer-events: none; }
+  .frame::before { top: -1px; background: linear-gradient(#000, rgba(0, 0, 0, 0)); }
+  .frame::after { bottom: -1px; background: linear-gradient(rgba(0, 0, 0, 0), #000); }
+}
+
+.controls { opacity: 1; transition: opacity .35s ease, visibility 0s; }
+.controls.away { opacity: 0; visibility: hidden; transition: opacity .9s ease, visibility 0s .9s; }
+.controls::before { content: ""; position: fixed; left: 0; right: 0; bottom: 0; height: 11rem; pointer-events: none; background: linear-gradient(rgba(0, 0, 0, 0), rgba(0, 0, 0, .62)); }
+.bar { position: fixed; left: 0; right: 0; bottom: 1.6rem; bottom: calc(1.4rem + env(safe-area-inset-bottom)); display: flex; justify-content: center; align-items: center; padding: 0 1rem; }
+.bar > * { margin: 0 .3rem; }
+.btn, .styles button, .light { font: inherit; font-weight: 600; font-size: 1rem; line-height: 1; color: inherit; cursor: pointer; background: rgba(26, 14, 9, .78); border: 1px solid rgba(255, 190, 130, .22); border-radius: 999px; min-height: 3rem; padding: 0 1.1rem; display: inline-flex; align-items: center; justify-content: center; text-decoration: none; white-space: nowrap; }
+.btn svg { width: 1.4rem; height: 1.4rem; margin-right: .5rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.btn svg .solid { fill: currentColor; stroke-width: 1.2; }
+.btn .on, .btn[aria-pressed="true"] .off { display: none; }
+.btn[aria-pressed="true"] .on { display: inline; }
+.btn[aria-pressed="true"] { color: #ffc07a; }
+.styles { display: flex; background: rgba(26, 14, 9, .78); border: 1px solid rgba(255, 190, 130, .22); border-radius: 999px; padding: .2rem; }
+.styles button { background: none; border-color: transparent; min-height: 2.6rem; color: #d9c3ab; }
+.styles button[aria-pressed="true"] { background: #e2703a; color: #1c0b04; }
+.btn[hidden] { display: none; }
+.back { position: fixed; top: 1.2rem; top: calc(1rem + env(safe-area-inset-top)); left: 1.2rem; left: calc(1rem + env(safe-area-inset-left)); width: 3rem; padding: 0; font-size: 1.3rem; }
+.btn:hover, .styles button:hover { border-color: rgba(255, 190, 130, .6); }
+.btn:focus, .styles button:focus, .light:focus { outline: 3px solid #ffd9a8; outline-offset: 3px; }
+.btn:focus:not(:focus-visible), .styles button:focus:not(:focus-visible) { outline: none; }
+
+.light { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 1.2rem; min-height: 3.6rem; padding: 0 1.8rem; background: #e2703a; color: #1c0b04; border-color: transparent; }
+.light[hidden] { display: none; }
+.word { position: absolute; left: 0; right: 0; bottom: 7rem; margin: 0; padding: 0 1.5rem; text-align: center; opacity: 0; transition: opacity .5s; pointer-events: none; text-shadow: 0 1px 6px #000; }
+.word.shown { opacity: .9; }
+
+/* Phones: icons say enough. */
+@media (max-width: 620px) {
+  .btn span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .bar { padding: 0 .4rem; }
+  .bar .btn { width: 3rem; padding: 0; }
+  .btn svg { margin: 0; }
+  .styles button { padding: 0 .95rem; }
+}
+/* More than three fireplaces: names on one row, buttons under them. */
+@media (max-width: 620px) {
+  .many .bar { flex-wrap: wrap; }
+  .many .styles { flex: 0 0 auto; margin: 0 .3rem .6rem; }
+  .many .styles button { padding: 0 .7rem; font-size: .95rem; }
+  .many .bar::before { content: ""; order: 1; width: 100%; }
+  .many .bar .btn { order: 2; }
+}
+@media (max-width: 350px) { .many .styles button { padding: 0 .45rem; font-size: .88rem; } }
+/* A phone on its side: one row, icons only. */
+@media (min-width: 621px) and (max-width: 860px) and (max-height: 480px) {
+  .btn span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .bar .btn { width: 3rem; padding: 0; }
+  .btn svg { margin: 0; }
+}
+@media (max-height: 480px) { .bar { bottom: calc(.7rem + env(safe-area-inset-bottom)); } .controls::before { height: 7rem; } .word { bottom: 5rem; } }
+/* A television, read from the sofa. */
+@media (min-width: 1800px) { html { font-size: 22px; } }
+@media (prefers-reduced-motion: reduce) { .controls, .controls.away, .frame img { transition-duration: .01s; } }
