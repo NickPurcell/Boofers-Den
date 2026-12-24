@@ -4,16 +4,25 @@
  *   focus    how far across to look when a tall phone screen shows only the middle square, 0 left .. 100 right
  *   cracks   when a log pops in the picture, so the sound can pop with it
  *   The first in the list is the one that opens; index.html loads its still early, so change that line too.
+ *   For the Yule log mode, which wanders from one to the next:
+ *   fire     where the middle of the fire is, across and down, as parts of the picture
+ *   quiet    from .. to, seconds of the loop in which nothing is going on, so it may leave
+ *   often    how much more often than the others it comes        rise   seconds its light takes to come up, if not 2.9 (longer for a bright room)
  *   video    best first; the page uses the first one this device plays easily, and the last one everywhere else */
 window.FIREPLACES = [
   { id: 'clay', name: 'Clay', seconds: 120, keys: [0, 40, 80], focus: 82, cracks: [65.7], poster: 'media/clay.jpg',
+    fire: [0.445, 0.62], quiet: [[0, 16], [40, 56], [72, 88], [104, 120]], often: 1.7,
     video: [{ src: 'media/clay.h264.mp4', type: 'video/mp4; codecs="avc1.640029"' }] },
   { id: 'nextgen', name: 'Next-gen', seconds: 48, keys: [0], focus: 77.7, cracks: [], poster: 'media/nextgen.jpg',
+    fire: [0.415, 0.67], quiet: [[0, 48]],
     video: [{ src: 'media/nextgen.h264.mp4', type: 'video/mp4; codecs="avc1.640029"' }] },
   { id: 'voxel', name: 'Voxel', seconds: 120, keys: [0, 40, 80], focus: 66.7, cracks: [70.4], poster: 'media/voxel.jpg',
+    fire: [0.49, 0.58], quiet: [[0, 8], [40, 48], [80, 96]],
     video: [{ src: 'media/voxel.h264.mp4', type: 'video/mp4; codecs="avc1.640029"' }] },
   { id: 'pixel', name: 'Pixel', seconds: 112, keys: [0, 40, 80], focus: 69, cracks: [103.4], poster: 'media/pixel.png',
+    fire: [0.432, 0.64], quiet: [[0, 16], [32, 48], [72, 88]],
     video: [{ src: 'media/pixel.h264.mp4', type: 'video/mp4; codecs="avc1.640029"' }] },
   { id: 'paper', name: 'Paper', seconds: 112, keys: [0, 40, 80], focus: 88, cracks: [], poster: 'media/paper.jpg',
+    fire: [0.5, 0.64], quiet: [[0, 16], [32, 48], [72, 88]], rise: 3.9,
     video: [{ src: 'media/paper.h264.mp4', type: 'video/mp4; codecs="avc1.640029"' }] }
 ];

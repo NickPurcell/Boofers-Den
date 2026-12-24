@@ -23,7 +23,10 @@
   <main class="stage" id="stage">
     <div class="frame" id="frame">
       <video id="fire" muted playsinline disablepictureinpicture disableremoteplayback aria-hidden="true"></video>
+      <video id="spare" muted playsinline disablepictureinpicture disableremoteplayback aria-hidden="true" tabindex="-1"></video>
       <img id="still" alt="" />
+      <canvas class="veil" id="veil" hidden></canvas>
+      <canvas class="glow" id="glow" hidden></canvas>
     </div>
     <button type="button" class="light" id="light" hidden>Light the fire</button>
     <p class="word" id="word" role="status"></p>
@@ -33,6 +36,9 @@
     <a class="btn back" href="../" aria-label="Back to Guitar Goblin">&larr;</a>
     <div class="bar">
       <div class="styles" id="styles" role="group" aria-label="Fireplace"></div>
+      <button type="button" class="btn" id="yule" aria-pressed="false" title="Wander through all the fireplaces, a new one every few minutes">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c.6 3.200 4.600 4.700 4.600 8.900A4.600 4.600 0 0 1 12 16.400a4.600 4.600 0 0 1-4.600-4.500c0-1.900 1-2.900 1.800-4 .4 1 .9 1.500 1.500 1.700C10.400 7.300 10.900 5 12 3z"/><path d="M4 20.500l16-1.600M4 18.900l16 1.600"/></svg><span>Yule log</span>
+      </button>
       <button type="button" class="btn" id="sound" aria-pressed="false">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path class="solid" d="M3 9.5v5h3.6L12 19V5L6.600 9.500z"/><path class="on" d="M15.500 8.800a4.500 4.500 0 0 1 0 6.400M18.200 6.200a8.200 8.200 0 0 1 0 11.600"/><path class="off" d="M15.800 9.600l4.800 4.800M20.600 9.600l-4.800 4.800"/></svg><span>Sound</span>
       </button>

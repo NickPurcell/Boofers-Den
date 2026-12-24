@@ -5,17 +5,25 @@ html, body { margin: 0; height: 100%; background: #000; color: #f3e3cf; overflow
 
 .stage { position: fixed; top: 0; right: 0; bottom: 0; left: 0; }
 .stage.idle { cursor: none; }
-.frame { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+.frame { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 0; }
+.frame.changing { overflow: hidden; }
 .frame video, .frame img { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: contain; }
-.frame img { opacity: 1; transition: opacity .7s ease; pointer-events: none; }
+.frame #fire { z-index: 1; }
+.frame #spare { opacity: 0; }
+.frame img { z-index: 2; opacity: 1; transition: opacity .7s ease; pointer-events: none; }
 .frame img.gone { opacity: 0; }
+/* The Yule log's changes: darkness with a hole round the fire, and the embers that carry the light to the next hearth. */
+.veil, .glow { position: absolute; pointer-events: none; will-change: transform, opacity; }
+.veil { z-index: 3; }
+.glow { z-index: 4; }
+.veil[hidden], .glow[hidden] { display: none; }
 .frame.dark video, .frame.dark img { opacity: 0; transition: opacity .35s ease; }
 
 /* A tall phone: the middle square, fire and all, fading into the black above and below. */
 @media (max-aspect-ratio: 4/5) {
   .frame { top: 50%; height: 100vw; margin-top: -54vw; }
   .frame video, .frame img { object-fit: cover; object-position: var(--focus, 50%) 50%; }
-  .frame::before, .frame::after { content: ""; position: absolute; left: 0; right: 0; height: 9vw; z-index: 1; pointer-events: none; }
+  .frame::before, .frame::after { content: ""; position: absolute; left: 0; right: 0; height: 9vw; z-index: 5; pointer-events: none; }
   .frame::before { top: -1px; background: linear-gradient(#000, rgba(0, 0, 0, 0)); }
   .frame::after { bottom: -1px; background: linear-gradient(rgba(0, 0, 0, 0), #000); }
 }
@@ -55,6 +63,7 @@ html, body { margin: 0; height: 100%; background: #000; color: #f3e3cf; overflow
 }
 /* More than three fireplaces: names on one row, buttons under them. */
 @media (max-width: 620px) {
+  .word { bottom: 10.5rem; }
   .many .bar { flex-wrap: wrap; }
   .many .styles { flex: 0 0 auto; margin: 0 .3rem .6rem; }
   .many .styles button { padding: 0 .7rem; font-size: .95rem; }
@@ -62,6 +71,12 @@ html, body { margin: 0; height: 100%; background: #000; color: #f3e3cf; overflow
   .many .bar .btn { order: 2; }
 }
 @media (max-width: 350px) { .many .styles button { padding: 0 .45rem; font-size: .88rem; } }
+/* The Yule log keeps its name on a phone too: a small flame alone says little. */
+@media (max-width: 620px) {
+  .bar #yule { width: auto; padding: 0 1.1rem; }
+  #yule svg { margin-right: .5rem; }
+  #yule span { position: static; width: auto; height: auto; overflow: visible; clip: auto; }
+}
 /* A phone on its side: one row, icons only. */
 @media (min-width: 621px) and (max-width: 860px) and (max-height: 480px) {
   .btn span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
