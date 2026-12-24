@@ -14,6 +14,11 @@
   var ask = {}; location.search.slice(1).split('&').forEach(function (p) { p = p.split('='); ask[p[0]] = p[1]; });
   var Source = window.MediaSource || window.ManagedMediaSource, place = null, fire = null, turn = 0;
 
+  /* The still lies over the video until it burns. Then it goes altogether, by the clock: on an LG television a picture faded to nothing stayed half there, frozen over the moving fire. A television gets no fades here at all. */
+  var hard = /web0s|webos|tizen|netcast|smart-?tv|hbbtv/i.test(navigator.userAgent), going = 0;
+  function leave(now) { clearTimeout(going); still.classList.add('gone'); if (now || hard) still.style.display = 'none'; else going = setTimeout(function () { still.style.display = 'none'; }, 800); }
+  function back(src) { clearTimeout(going); still.style.display = ''; still.classList.remove('gone'); still.src = src; }
+
   function say(text) { if (text) word.textContent = text; word.classList.toggle('shown', !!text); }
 
   /* ---------- which file ---------- */
@@ -112,7 +117,7 @@
   }
   function kindle(p, mine) {
     var lit = false, slow = setTimeout(function () { if (mine === turn) say('Lighting the fire\u2026'); }, 2500);
-    function burning() { if (mine !== turn) return; lit = true; clearTimeout(slow); say(''); still.classList.add('gone'); }
+    function burning() { if (mine !== turn) return; lit = true; clearTimeout(slow); say(''); leave(); }
     function first() { video.removeEventListener('playing', first); if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(burning); else setTimeout(burning, 120); }
     choose(p).then(function (file) {
       if (mine !== turn) return;
@@ -138,12 +143,12 @@
     if (p === place) return;
     var mine = ++turn, had = place, img = new Image(); place = p; mark(p);
     if (chosen) try { localStorage.setItem('fireplace-choice', p.id); history.replaceState(null, '', '#' + p.id); } catch (e) { /* private window: it just won't remember */ }
-    say(''); light.hidden = true; if (had) frame.classList.add('dark');
+    say(''); light.hidden = true; if (had && !hard) frame.classList.add('dark');
     var ready = new Promise(function (ok) { img.onload = img.onerror = ok; img.src = p.poster; });
-    Promise.all([ready, new Promise(function (ok) { setTimeout(ok, had ? 360 : 0); })]).then(function () {
+    Promise.all([ready, new Promise(function (ok) { setTimeout(ok, had && !hard ? 360 : 0); })]).then(function () {
       if (mine !== turn) return;
       if (fire) { fire.end(); fire = null; }
-      still.classList.remove('gone'); still.src = p.poster; frame.style.setProperty('--focus', p.focus + '%'); frame.classList.remove('dark'); kindle(p, mine);
+      back(p.poster); frame.style.setProperty('--focus', p.focus + '%'); frame.classList.remove('dark'); kindle(p, mine);
     });
   }
 
