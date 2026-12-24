@@ -88,3 +88,20 @@ html, body { margin: 0; height: 100%; background: #000; color: #f3e3cf; overflow
 /* A television, read from the sofa. */
 @media (min-width: 1800px) { html { font-size: 22px; } }
 @media (prefers-reduced-motion: reduce) { .controls, .controls.away, .frame img { transition-duration: .01s; } }
+
+/* The page for televisions (see fireplace.js): the video is a layer of the television's own, seen through a hole in the page. So nothing see-through and nothing moving over it, no effect on it, and nothing left standing in front. */
+.tv .stage { position: absolute; }
+.tv .frame { position: static; z-index: auto; }
+.tv .frame::before, .tv .frame::after, .tv .controls::before, .tv .unseen { display: none; }
+.tv .frame #fire, .tv .frame img { z-index: auto; object-fit: fill; transition: none; }
+.cover { position: absolute; top: 0; right: 0; bottom: 0; left: 0; overflow: hidden; background: #000; opacity: 0; }
+.cover .glow { will-change: auto; }
+.tv .controls, .tv .controls.away { transition: none; }
+.tv .controls.away { display: none; }
+.tv .btn, .tv .styles { background: #1a0e09; border-color: #4f3625; }
+.tv .styles button { background: none; border-color: transparent; }
+.tv .styles button[aria-pressed="true"] { background: #e2703a; }
+.tv .light { top: 0; right: 0; bottom: 0; left: 0; margin: auto; width: 13rem; height: 3.6rem; transform: none; }
+.tv .word { display: none; transition: none; left: 50%; right: auto; width: 24rem; margin-left: -12rem; padding: .7rem 1rem; border-radius: 1.4rem; background: #1a0e09; text-shadow: none; }
+.tv .word.shown { display: block; opacity: 1; }
+@media (max-width: 420px) { .tv .word { left: 1rem; right: 1rem; width: auto; margin-left: 0; } }

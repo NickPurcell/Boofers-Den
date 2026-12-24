@@ -5,18 +5,20 @@
  * again on one endless timeline: the player only ever sees a video that keeps going. Anywhere else it falls back to a plain loop.
  *
  * The Yule log mode wanders through all the fireplaces by itself, with a second video element to light the next one in; ?yule opens the page in it.
+ * A television gets a simpler page of its own, and so does any device on which the video stops without a word: see 'a television' below.
  *
- * For testing: ?loop=plain forces the fallback, ?codec=h264 or ?codec=av1 forces a file, ?yule=20 changes every 20 seconds. Written without the newest syntax, for old TVs. */
+ * For testing: ?loop=plain forces the fallback, ?codec=h264 or ?codec=av1 forces a file, ?yule=20 changes every 20 seconds, ?tv the television's page and ?tv=off the ordinary one,
+ * ?debug shows what the video is doing. Written without the newest syntax, for old TVs. */
 (function () {
   'use strict';
   var PLACES = window.FIREPLACES, $ = function (id) { return document.getElementById(id); };
   var video = $('fire'), still = $('still'), stage = $('stage'), frame = $('frame'), controls = $('controls'), light = $('light'), word = $('word'), group = $('styles'), soundBtn = $('sound'), fullBtn = $('full'), yuleBtn = $('yule'), spare = $('spare'), veil = $('veil'), glow = $('glow');
   var ask = {}; location.search.slice(1).split('&').forEach(function (p) { p = p.split('='); ask[p[0]] = p[1]; });
-  var Source = window.MediaSource || window.ManagedMediaSource, place = null, fire = null, turn = 0;
+  var Source = window.MediaSource || window.ManagedMediaSource, place = null, fire = null, turn = 0, tv = '';
 
   /* The still lies over the video until it burns. Then it goes altogether, by the clock: on an LG television a picture faded to nothing stayed half there, frozen over the moving fire. A television gets no fades here at all. */
   var hard = /web0s|webos|tizen|netcast|smart-?tv|hbbtv/i.test(navigator.userAgent), going = 0;
-  function leave(now) { clearTimeout(going); still.classList.add('gone'); if (now || hard) still.style.display = 'none'; else going = setTimeout(function () { still.style.display = 'none'; }, 800); }
+  function leave() { clearTimeout(going); still.classList.add('gone'); if (hard || tv) still.style.display = 'none'; else going = setTimeout(function () { still.style.display = 'none'; }, 800); }
   function back(src) { clearTimeout(going); still.style.display = ''; still.classList.remove('gone'); still.src = src; }
 
   function say(text) { if (text) word.textContent = text; word.classList.toggle('shown', !!text); }
@@ -116,22 +118,16 @@
     if (go && go.then) go.then(function () { light.hidden = true; awake(); }, function (e) { if (e.name === 'NotAllowedError') { light.hidden = false; say(''); show(); } });
   }
   function kindle(p, mine) {
-    var lit = false, slow = setTimeout(function () { if (mine === turn) say('Lighting the fire\u2026'); }, 2500);
-    function burning() { if (mine !== turn) return; lit = true; clearTimeout(slow); say(''); leave(); }
+    var slow = setTimeout(function () { if (mine === turn) say('Lighting the fire\u2026'); }, 2500);
+    function burning() { if (mine !== turn) return; clearTimeout(slow); say(''); leave(); }
     function first() { video.removeEventListener('playing', first); if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(burning); else setTimeout(burning, 120); }
     choose(p).then(function (file) {
       if (mine !== turn) return;
       var safe = p.video[p.video.length - 1];                       // whatever goes wrong, try again with the file everything can play
       function simple() { if (mine !== turn) return; if (fire) fire.end(); file = ask.codec ? file : safe; fire = plain(p, file, video); note(file); play(); }
       video.addEventListener('playing', first);
-      function trouble() { if (mine !== turn) return; if (fire && (fire.kind === 'endless' || file !== safe && !ask.codec)) simple(); else { clearTimeout(slow); say('This fire won\u2019t light here. Try another one.'); show(); } }
+      function trouble() { if (mine !== turn) return; if (fire && (fire.kind === 'endless' || file !== safe && !ask.codec)) simple(); else { clearTimeout(slow); plainly('error'); } }
       video.onerror = trouble;
-      /* Some decoders fail without a word: plenty loaded, and still nothing to see. */
-      var fed = 0, watch = setInterval(function () {
-        if (mine !== turn || lit) { clearInterval(watch); return; }
-        var b = video.buffered; if (!b.length || b.end(b.length - 1) - video.currentTime < 4 || !light.hidden || document.hidden) { fed = 0; return; }
-        if (++fed > 6) { clearInterval(watch); trouble(); }
-      }, 1000);
       if (ask.loop !== 'plain' && Source && window.fetch && Source.isTypeSupported(file.type)) { fire = endless(p, file, simple, video); note(file); play(); } else simple();
     });
   }
@@ -143,13 +139,103 @@
     if (p === place) return;
     var mine = ++turn, had = place, img = new Image(); place = p; mark(p);
     if (chosen) try { localStorage.setItem('fireplace-choice', p.id); history.replaceState(null, '', '#' + p.id); } catch (e) { /* private window: it just won't remember */ }
-    say(''); light.hidden = true; if (had && !hard) frame.classList.add('dark');
+    say(''); light.hidden = true;
+    if (tv) { swap(p, mine, !had ? 0 : chosen ? 350 : 1600); return; }
+    if (had && !hard) frame.classList.add('dark');
     var ready = new Promise(function (ok) { img.onload = img.onerror = ok; img.src = p.poster; });
     Promise.all([ready, new Promise(function (ok) { setTimeout(ok, had && !hard ? 360 : 0); })]).then(function () {
       if (mine !== turn) return;
       if (fire) { fire.end(); fire = null; }
       back(p.poster); frame.style.setProperty('--focus', p.focus + '%'); frame.classList.remove('dark'); kindle(p, mine);
     });
+  }
+
+  /* ---------- a television ----------
+   * A television's browser hands the video to a chip that shows it in a layer of its own, behind the page, through a hole. Whatever lies over that hole and is
+   * see-through, or was once and still stands there, a second video, or any effect on the video itself can spoil it. (On an LG the fire was only a shadow.)
+   * So here there is one video with a plain file and a plain loop, exactly the size of the picture, and while it burns nothing at all in front of it.
+   * A change of hearth hides under a black cover, with the embers drawn on it while it is quite black, and then the cover is taken away again. */
+  var cover = null, shown = null, out = false;
+  function plainly(reason) {
+    quench(); turn++; if (fire) { fire.end(); fire = null; }
+    var v = document.createElement('video'), had = place;             // a fresh one: the old one may be the trouble
+    v.id = 'fire'; v.muted = true; ['muted', 'playsinline', 'disablepictureinpicture', 'disableremoteplayback'].forEach(function (a) { v.setAttribute(a, ''); }); v.setAttribute('aria-hidden', 'true');
+    video.onerror = null; empty(video); empty(spare); frame.replaceChild(v, video); [spare, veil, glow].forEach(function (e) { if (e.parentNode) e.parentNode.removeChild(e); });
+    video = v; tv = reason; document.documentElement.classList.add('tv'); stage.setAttribute('data-tv', reason); frame.classList.remove('dark', 'changing');
+    window.addEventListener('resize', function () { if (place) lie(place); });
+    if (had) { light.hidden = true; swap(had, turn, 0); }
+  }
+  /* The picture's own place on the screen, in whole dots. A tall phone gets the middle square, as in the stylesheet. */
+  function fit(p) {
+    var W = stage.clientWidth, H = stage.clientHeight, w, h;
+    if (W / H <= 0.8) { h = W; w = Math.round(W * 16 / 9); return { x: Math.round((W - w) * p.focus / 100), y: Math.round(H / 2 - 0.54 * W), w: w, h: h }; }
+    w = Math.min(W, Math.round(H * 16 / 9)); h = Math.min(H, Math.round(w * 9 / 16)); return { x: Math.round((W - w) / 2), y: Math.round((H - h) / 2), w: w, h: h };
+  }
+  function lie(p) { var f = fit(p); [video, still].forEach(function (e) { e.style.left = f.x + 'px'; e.style.top = f.y + 'px'; e.style.width = f.w + 'px'; e.style.height = f.h + 'px'; }); }
+
+  /* Light p. ms is how long the cover takes to come down; 0 is the first fire of all, which burns up out of its still. */
+  function swap(p, mine, ms) {
+    var from = ms && shown ? spot(shown) : null, slow = yule && ms > 1000, files = [p.tv, p.video[p.video.length - 1].src].filter(Boolean), embers = 0;
+    shown = p; out = false;
+    function later(f, t) { setTimeout(function () { if (mine === turn) f(); }, t); }
+    function strike() {
+      var file = files.shift(), done = false, begun = Date.now(); lie(p);
+      video.onerror = function () { if (mine === turn) next(); };
+      video.onended = function () { if (mine === turn) { video.currentTime = 0; play(); } };        // only where a video can't loop by itself
+      fire = plain(p, { src: file }, video); note({ src: file }); play();
+      (function look() {
+        if (mine !== turn || done) return;
+        if (video.currentTime > 0.15 && video.readyState > 2 && !video.paused) { if (Date.now() - embers < 2300) later(look, 100); else { done = true; lit(); } return; }
+        if (!light.hidden || document.hidden) begun = Date.now();
+        if (Date.now() - begun > (files.length ? 12000 : 25000)) { next(); return; }
+        if (Date.now() - begun > 3000 && !slow) say('Lighting the fire\u2026');
+        later(look, 100);
+      })();
+      function next() {
+        if (done) return; done = true;
+        if (files.length) { empty(video); later(strike, 400); return; }
+        video.onerror = null; out = true; if (yule) { yule.due = Date.now() + 3000; yule.seen.push(p.id); return; }        // it goes on to another by itself
+        show(); say('This fire won\u2019t light here. Try another one.');
+      }
+    }
+    function lit() {
+      var c = cover, up = slow ? 1000 * (p.rise || 2.9) - 500 : 700; say(''); leave();
+      if (yule) { yule.due = Date.now() + stay(p); if (yule.seen[yule.seen.length - 1] !== p.id) yule.seen.push(p.id); if (yule.seen.length > 40) yule.seen.shift(); if (ms > 1000) stage.setAttribute('data-changes', ++yules); }
+      if (!c) return;
+      if (embers) fade(glow, 0, 700);
+      later(function () { if (glow.parentNode) glow.parentNode.removeChild(glow); fade(c, 0, up); later(lift, up + 80); }, embers ? 760 : 0);
+    }
+    if (!ms) { lift(); back(p.poster); strike(); return; }
+    if (!cover) { cover = document.createElement('div'); cover.className = 'cover'; frame.appendChild(cover); cover.getBoundingClientRect(); }
+    if (glow.parentNode) fade(glow, 0, ms); fade(cover, 1, ms);
+    var waits = 0; later(function down() {
+      if (getComputedStyle(cover).opacity < 0.99 && ++waits < 40) { later(down, 50); return; }                  // a slow device may still be at it; from here on it is quite dark
+      empty(video); leave(); later(strike, 250);
+      if (!slow || glow.width !== 1250) return;
+      var to = spot(p); embers = Date.now(); put(glow, from, 2.5, 1); glow.style.transition = 'none'; glow.style.transform = 'none'; glow.style.opacity = 0; cover.appendChild(glow); glow.getBoundingClientRect(); fade(glow, 1, 800);
+      later(function () { glow.style.transition = 'transform 1100ms ease-in-out'; glow.style.transform = 'translate(' + (to.x - from.x) + 'px,' + (to.y - from.y) + 'px)'; }, 1000);
+    }, ms + 60);
+  }
+  function lift() { if (cover && cover.parentNode) cover.parentNode.removeChild(cover); cover = null; }
+  /* The Yule log, here. */
+  function stroll() {
+    var now = Date.now(), at = video.currentTime % place.seconds; if (document.hidden || !out && (cover || !still.classList.contains('gone'))) return;
+    if (now > yule.due - 40000) paint();
+    if (now > yule.due && (out || ask.yule > 0 || place.quiet.some(function (q) { return at >= q[0] && at < q[1] - 1; }))) pick(follow(), false);
+  }
+
+  /* Once a second, everywhere: does the fire still burn? Some decoders stop, or never start, without a word: plenty is loaded and the clock stands still. Then the page for televisions takes over; and there the fire is lit afresh. */
+  var clock = -1, held = -1, stuck = 0, dry = 0, well = 0, relit = 0;
+  function watch() {
+    var b = video.buffered, now = video.currentTime, end = b.length ? b.end(b.length - 1) : 0, moves = now !== clock;
+    if (moves && now > 0 && ++well > 60) relit = 0;
+    if (moves || !fire || changing || cover || out || video.paused && still.classList.contains('gone') || document.hidden || !light.hidden) stuck = dry = 0;
+    else if (end - now > 1) stuck++;
+    else if (end === held) dry++; else dry = 0;                      // nothing loaded, and nothing coming either
+    clock = now; held = end;
+    if (stuck < (tv ? 8 : 4) && dry < 20) return;
+    stuck = dry = well = 0;
+    if (!tv) plainly('stalled'); else if (still.classList.contains('gone') && ++relit < 6) { turn++; swap(place, turn, 350); }
   }
 
   /* ---------- sound ---------- */
@@ -233,16 +319,19 @@
   }
   function empty(v) { v.pause(); v.removeAttribute('src'); v.load(); v.style.cssText = ''; }
 
+  function fade(el, to, ms) { el.style.transition = 'opacity ' + ms + 'ms linear'; el.style.opacity = to; }
+  function put(el, at, w, t) { el.style.left = at.x - w * at.h / 2 + 'px'; el.style.top = at.y + (el === glow ? 0.055 * at.h : 0) - t * at.h / 2 + 'px'; el.style.width = w * at.h + 'px'; el.style.height = t * at.h + 'px'; el.hidden = false; }
   /* The middle of a fire on the screen, and how tall the picture is there: a tall phone shows only part of it. */
   function spot(p) {
+    if (tv) { var f = fit(p); return { x: f.x + p.fire[0] * f.w, y: f.y + p.fire[1] * f.h, h: f.h }; }
     var W = frame.clientWidth, H = frame.clientHeight, cover = getComputedStyle(video).objectFit === 'cover', k = cover ? Math.max(W / 16, H / 9) : Math.min(W / 16, H / 9), w = 16 * k, h = 9 * k;
     return { x: (W - w) * (cover ? p.focus / 100 : 0.5) + p.fire[0] * w, y: (H - h) / 2 + p.fire[1] * h, h: h };
   }
 
   /* Both pictures are drawn once, with a little noise so that no rings show in the dark. */
   function paint() {
-    if (veil.width === 1024) return;
-    var n = 1024, c = veil.getContext('2d'), d, x, y, i = 0, r, g;
+    if (glow.width === 1250) return;
+    var n = tv ? 1 : 1024, c = veil.getContext('2d'), d, x, y, i = 0, r, g;               // a television has no use for the veil
     veil.width = veil.height = n; d = c.createImageData(n, n);
     for (y = 0; y < n; y++) for (x = 0; x < n; x++, i += 4) { r = ((x - 511.5) * (x - 511.5) + (y - 511.5) * (y - 511.5)) / 900; d.data[i + 3] = 255 * (1 - Math.exp(-r)) + Math.random(); }
     c.putImageData(d, 0, 0);
@@ -263,8 +352,6 @@
     var me = changing = { h: h, timers: [], moves: [], swapped: false }, v = h.video, before = video, a = spot(place), soft = calmly || !veil.animate, tries = 0;
     function later(ms, f) { me.timers.push(setTimeout(function () { if (changing === me) f(); }, ms)); }
     function move(el, frames, ms, wait) { me.moves.push(el.animate(frames, { duration: ms, delay: wait || 0, fill: 'both', easing: 'linear' })); }
-    function fade(el, to, ms) { el.style.transition = 'opacity ' + ms + 'ms linear'; el.style.opacity = to; }
-    function put(el, at, w, t) { el.style.left = at.x - w * at.h / 2 + 'px'; el.style.top = at.y + (el === glow ? 0.055 * at.h : 0) - t * at.h / 2 + 'px'; el.style.width = w * at.h + 'px'; el.style.height = t * at.h + 'px'; el.hidden = false; }
     function light_(el, at, up, ms, wait) {                           // up: the light walks out from the hearth; otherwise it draws back into it
       var dark = [], room = [], n = 32, i, k; put(veil, at, 4.096, 4.096);                 // a reach of 30 dots of the 1024 is 0.12 of the picture's height at scale 1
       for (i = 0; i <= n; i++) { k = even(up ? i / n : 1 - i / n); dark.push({ transform: 'scale(' + (0.12 + 1.75 * Math.pow(k, 1.35)) / 0.12 + ')', opacity: 1 - k * k * k }); room.push({ opacity: (0.3 + 0.7 * k) * ease(k / 0.22) }); }
@@ -300,6 +387,7 @@
   }
 
   function tick() {
+    if (yule && tv) { stroll(); return; }
     if (!yule || changing || document.hidden || video.paused || !still.classList.contains('gone')) return;
     var now = Date.now(), at = video.currentTime % place.seconds;
     if (!yule.next && now > yule.due - 60000) { paint(); yule.next = lay(follow()); return; }
@@ -331,7 +419,7 @@
     controls.classList.add('away'); stage.classList.add('idle');
   }
   function hidden() { return controls.classList.contains('away'); }
-  document.addEventListener('mousemove', function (e) { if (e.movementX || e.movementY) show(); });
+  document.addEventListener('mousemove', function (e) { if (e.movementX !== 0 || e.movementY !== 0) show(); });
   controls.addEventListener('mouseenter', function () { over = true; }); controls.addEventListener('mouseleave', function () { over = false; });
   var touched = 0;
   stage.addEventListener('touchend', function (e) { if (e.target === light) return; touched = Date.now(); if (hidden()) show(); else { over = false; clearTimeout(away); hide(); } });
@@ -360,6 +448,9 @@
   controls.classList.toggle('many', PLACES.length > 3);
   PLACES.forEach(function (p) { var b = document.createElement('button'); b.type = 'button'; b.value = p.id; b.textContent = p.name; b.addEventListener('click', function () { pick(p, true); }); group.appendChild(b); });
   soundBtn.addEventListener('click', function () { sound(!sounding); }); fullBtn.addEventListener('click', full); yuleBtn.addEventListener('click', function () { wander(!yule); }); light.addEventListener('click', play);
+  if (ask.tv !== 'off' && ('tv' in ask || hard || 'PalmSystem' in window || 'webOSSystem' in window)) plainly('tv' in ask ? 'asked' : 'television');
+  setInterval(watch, 1000);
+  if ('debug' in ask) { window.FIRE = function () { return { video: video, place: place, tv: tv, kind: fire && fire.kind, file: stage.getAttribute('data-file'), yule: !!yule, due: yule && yule.due, cover: !!cover, sound: ctx && ctx.state }; }; var extra = document.createElement('script'); extra.src = 'debug.js'; document.body.appendChild(extra); }
   var want = location.hash.slice(1); if (!want) try { want = localStorage.getItem('fireplace-choice'); } catch (e) { /* no memory, no matter */ }
   pick(PLACES.filter(function (p) { return p.id === want; })[0] || PLACES[0]); show(5000);
   if ('yule' in ask && !calmly) { drift(true); welcome = !fullBtn.hidden; hide(); greet(); }                       // somebody who has asked their device for less motion gets the page, and the button
